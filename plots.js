@@ -144,19 +144,99 @@ async function startPlot(prev){
 }
 // Axis order and the common set of metrics can change when adding a reference.
 const axisModes=new Map();
+let fixedAxes=memory.get('fixedAxes',null);
+if(!Array.isArray(fixedAxes)||fixedAxes.length<2||new Set(fixedAxes).size!==fixedAxes.length||
+   !fixedAxes.every(k=>typeof k==='string'&&/^[\w.\[\]-]{1,110}$/.test(k)))fixedAxes=null;
+if(fixedAxes)$('dimension').value='parallel';
+function rememberAxes(keys){
+  fixedAxes=keys;
+  memory.set('fixedAxes',keys);
+}
+function axisOrder(){
+  return Array.from($('axisScales').children,item=>item.dataset.key);
+}
+$('pinAxes').onchange=()=>{
+  const shown=axisOrder();
+  rememberAxes($('pinAxes').checked?(shown.length>=2?shown:state.firstAxes):null);
+};
+function axisTitle(key,i,n){
+  const name=pretty(key),title=el('div'),label=el('label');
+  title.className='axisTitle';
+  if(fixedAxes){
+    const box=el('input');
+    box.type='checkbox';box.checked=true;
+    box.onchange=()=>{
+      if(fixedAxes.length===2){
+        box.checked=true;
+        message('至少保留兩個指標，請先加入其他指標。');
+      }else rememberAxes(fixedAxes.filter(k=>k!==key));
+    };
+    label.append(box);
+  }
+  label.append(name);title.append(label);
+  if(fixedAxes)for(const delta of [-1,1]){
+    const button=el('button',delta<0?'←':'→');
+    button.title=(delta<0?'左移 ':'右移 ')+name;
+    button.setAttribute('aria-label',button.title);
+    button.disabled=i+delta<0||i+delta>=n;
+    button.onclick=()=>{
+      const next=fixedAxes.slice();
+      next.splice(i,1);next.splice(i+delta,0,key);
+      rememberAxes(next);redraw();
+    };
+    title.append(button);
+  }
+  return title;
+}
+function parallelKeys(series,keys){
+  const common=keys.filter(k=>series.every(e=>e.axes.includes(k)));
+  const axes=fixedAxes||common;
+  state.firstAxes=keys.filter(k=>series[0].axes.includes(k));
+  $('pinAxes').checked=!!fixedAxes;
+  $('pinAxes').disabled=!fixedAxes&&common.length<2&&state.firstAxes.length<2;
+  $('axisHint').hidden=!fixedAxes;
+  const extra=$('extraAxes'),available=keys.filter(k=>!axes.includes(k));
+  extra.hidden=!fixedAxes||!available.length;
+  extra.replaceChildren();
+  if(!extra.hidden){
+    extra.append('加入指標');
+    for(const key of available){
+      const label=el('label'),box=el('input');
+      label.className='inline';box.type='checkbox';
+      box.onchange=()=>rememberAxes([...fixedAxes,key]);
+      label.append(box,pretty(key));extra.append(label);
+    }
+  }
+  showAxisScales(axes);
+  return axes;
+}
+function trackAxisOrder(chart,keys){
+  const lookup=new Map(keys.map(k=>[pretty(k),k]));
+  chart.on('plotly_restyle',([change])=>{
+    // Plotly also emits restyle for brush filters. Only a label drag changes dimensions.
+    if(!change.dimensions)return;
+    const order=chart.data[0].dimensions.map(d=>lookup.get(d.label));
+    if(order.some(k=>!k)||new Set(order).size!==keys.length)return;
+    if(fixedAxes)rememberAxes(order);
+    showAxisScales(order);
+  });
+}
 function showAxisScales(keys){
   const box=$('axisScales'),base=$('scale');
-  if(keys.length!==box.children.length||keys.some((key,i)=>box.children[i].dataset.key!==key)){
-    box.replaceChildren(...keys.map(key=>{
-      const label=el('label',pretty(key)),select=el('select');
-      label.dataset.key=key;
+  if(box.dataset.fixed!==String(!!fixedAxes)||keys.length!==box.children.length||
+     keys.some((key,i)=>box.children[i].dataset.key!==key)){
+    box.dataset.fixed=String(!!fixedAxes);
+    box.replaceChildren(...keys.map((key,i)=>{
+      const item=el('div'),select=el('select');
+      item.dataset.key=key;
+      select.setAttribute('aria-label',pretty(key)+' 正規化');
       select.append(new Option('',''),...Array.from(base.options,o=>new Option(o.text,o.value)));
       select.onchange=()=>{
         if(select.value)axisModes.set(key,select.value);
         else axisModes.delete(key);
       };
-      label.append(select);
-      return label;
+      item.append(axisTitle(key,i,keys.length),select);
+      return item;
     }));
   }
   for(const label of box.children){
@@ -187,17 +267,14 @@ function setup(items){
   const keys=Array.from(new Set(series.flatMap(e=>['flops',...e.metrics,...e.axes].filter(k=>e.axes.includes(k)))));
   const dim=$('dimension').value;
   $('norm').hidden=$('axisScales').hidden=dim!=='parallel';
+  $('axisHint').hidden=$('extraAxes').hidden=true;
   for(const [i,id] of ['x','y','z'].entries()){
     const s=$(id);s.parentElement.hidden=dim==='parallel'||i>=Number(dim);
     const prev=state.refAxes?.[i]??(keys.includes(s.value)?s.value:keys[i]);options(id,keys,prev);
   }
   delete state.refAxes;
   if($('x').value===$('y').value&&keys.length>1)$('y').value=keys.find(k=>k!==$('x').value);
-  if(dim==='parallel'){
-    const common=keys.filter(k=>series.every(e=>e.axes.includes(k)));
-    showAxisScales(common);
-    return common;
-  }
+  if(dim==='parallel')return parallelKeys(series,keys);
   return ['x','y','z'].slice(0,Number(dim)).map(id=>$(id).value);
 }
 function resize(){

@@ -101,7 +101,7 @@ function fronts(data,keys,traces,layout,references){
     total+=pts.length;
     lines.push({name:d.name+($('run').value==='all'?' · #'+r.id:''),color:d.color,pts,seed:r.seed});
   }
-  if(!lines.length)throw Error('沒有符合所選座標的實驗或參考資料。');
+  if(!lines.length)throw Error(par&&fixedAxes?'目前的資料無法同時提供所有固定指標。請調整勾選的指標或取消固定。':'沒有符合所選座標的實驗或參考資料。');
   if(par)parallel(lines,keys,traces,layout);
   else{
     const [xaxis,yaxis,zaxis]=keys.map(k=>axis(pretty(k)));
@@ -234,6 +234,7 @@ async function redraw(){
     feedback.textContent='正在繪圖…';
     await Plotly.newPlot(chart,traces,layout,{responsive:true,displaylogo:false,scrollZoom:true,modeBarButtonsToRemove:['toImage']});
     if(rev!==state.revision)return;
+    if(traces[0].type==='parcoords')trackAxisOrder(chart,keys);
     feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體缺少選定的 run 或歷程，已略過。';
     if(referenceData.warnings.length)feedback.textContent+=referenceData.warnings.join('。');
     $('caption').textContent=caption;$('download').disabled=false;
