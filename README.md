@@ -6,4 +6,6 @@
 
 前三個圖表頁面預設使用 Matplotlib。首次開啟時，瀏覽器會從 jsDelivr 載入 Pyodide 0.29.3 與繪圖套件。可拖曳平移、滾輪縮放或雙擊還原視野。若套件無法載入，頁面會切換到 Plotly，也可以自行選擇繪圖引擎。
 
+網站以 Cookie 記住頁面和基本繪圖選項，以瀏覽器的 localStorage 保存實驗勾選、seed、參考 Front、座標、圖例、線條和相關係數設定。按「鎖定」可退出展示並保留偏好。按「刪除 Cookie」會清除這個瀏覽器的本站偏好並保持登入。
+
 圖表使用 [Noto Sans TC](https://github.com/google/fonts/tree/main/ofl/notosanstc) 的 400 字重，附有 [SIL 開放字型授權](NotoSansTC-OFL.txt) 及 [Plotly.js 授權](plotly.LICENSE.txt)。

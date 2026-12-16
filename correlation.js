@@ -79,6 +79,10 @@ function showCorrelation() {
     $('corrMeta').hidden = $('corrProgress').hidden = true;
     $('corrPng').disabled = $('corrCsv').disabled = true;
     const enough = syncControls() >= 2;
+    if(revision>1&&samples.validity.valid&&runs.validity.valid){
+      memory.set('correlation',{...selection(),choices:choices(false)});
+      saveView();
+    }
     $('corrCalculate').disabled = !enough;
     status.textContent = enough ? '按「更新矩陣」套用設定。' : '請至少勾選兩欄，可選同一指標的兩個來源。';
     status.className = '';
@@ -191,7 +195,7 @@ function showCorrelation() {
     return block;
   }
   function render() {
-    memory.set('correlation',{...selection(),choices:choices(false)});
+
     status.textContent = summary() + '（此批次共 ' + report.available + ' runs）';
     const missing = Object.entries(report.known_missing).map(([id,n]) => caption(id) + ' ' + n + ' 筆');
     $('corrMissing').textContent = missing.length ?

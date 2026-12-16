@@ -188,6 +188,58 @@ function styleRows(items,refs,keepEditor){
   panel.scrollTop=scroll;
   return result;
 }
+function savePlot(){
+  saveView();
+  const ds=prevDataset;
+  if(!ds||ds!==$('dataset').value||$('workspace').inert||activePage==='correlation')return;
+  const saved=state.datasets[ds];
+  saved.group=$('group').value;
+  saved.algorithm=$('algorithm').value;
+  saved.mode=$('mode').value;
+  saved.keyword=$('keyword').value;
+  saved.filter=state.filter;
+  saved.picks=[...state.picks];
+  saved.seeds={};
+  // Keep only partial selections. A full selection includes new runs after a data refresh.
+  for(const e of state.index.experiments){
+    const runs=state.runs[e.id];
+    if(runs?.size&&runs.size<e.seeds.length)saved.seeds[e.id]=[...runs].map(i=>e.seeds[i]);
+  }
+  saved[activePage]=$('run').value;
+  if(activePage==='search'){
+    saved.axes=['x','y','z'].map(id=>$(id).value);
+    saved.extra=[...optionalAxes];
+    saved.modes=Object.fromEntries(axisModes);
+  }
+  memory.set('plot/'+ds,saved);
+}
+function restorePlot(items,saved){
+  const groups=sorted(items.flatMap(e=>e.groups));
+  options('group',['',...groups],saved.group??groups[0],'所有實驗');
+  options('mode',['',...sorted(items.map(e=>e.mode))],saved.mode,'所有版本');
+  options('algorithm',['',...sorted(items.map(e=>e.algorithm))],saved.algorithm,'所有演算法');
+  $('keyword').value=typeof saved.keyword==='string'?saved.keyword:'';
+  state.filter=saved.filter===true;
+  const initial=items.filter(e=>e.groups.includes($('group').value));
+  const defaults=initial.length?initial:items.slice(0,4);
+  const ids=new Set(items.map(e=>e.id));
+  state.picks=new Set(Array.isArray(saved.picks)?saved.picks.filter(id=>ids.has(id)):
+    defaults.sort((a,b)=>titleOf(a).localeCompare(titleOf(b))).map(e=>e.id));
+  state.runs={};
+  for(const e of items){
+    const seeds=saved.seeds?.[e.id];
+    if(!Array.isArray(seeds))continue;
+    const runs=new Set(e.seeds.flatMap((seed,i)=>seeds.includes(seed)?[i]:[]));
+    if(runs.size)state.runs[e.id]=runs;
+    else state.picks.delete(e.id);
+  }
+  optionalAxes.clear();axisModes.clear();
+  if(!fixedAxes&&Array.isArray(saved.extra))for(const key of saved.extra)optionalAxes.add(key);
+  for(const [key,mode] of Object.entries(saved.modes||{}))
+    if(['linear','rank','log'].includes(mode))axisModes.set(key,mode);
+  $('moreAxes').open=false;
+  state.refAxes=Array.isArray(saved.axes)?saved.axes:undefined;
+}
 async function startPlot(prev){
   const ds=$('dataset').value,request=++state.revision;
   const cv=activePage==='convergence',val=activePage==='validation';
@@ -208,20 +260,12 @@ async function startPlot(prev){
   if(request!==state.revision||activePage==='correlation')return;
   state.index=index;
   const changed=prevDataset!==ds;prevDataset=ds;
-  if(changed){
-    optionalAxes.clear();
-    $('moreAxes').open=false;
-    const items=index.experiments,groups=sorted(items.flatMap(e=>e.groups));
-    options('group',['',...groups],state.datasets[ds]?.group??groups[0],'所有實驗');
-    options('mode',['',...sorted(items.map(e=>e.mode))],'','所有版本');
-    options('algorithm',['',...sorted(items.map(e=>e.algorithm))],'','所有演算法');
-    $('keyword').value='';state.filter=false;
-    const initial=items.filter(e=>e.groups.includes($('group').value));
-    const defaults=initial.length?initial:items.slice(0,4);
-    state.picks=state.datasets[ds]?.picks??new Set(defaults.sort((a,b)=>titleOf(a).localeCompare(titleOf(b))).map(e=>e.id));
-    state.datasets[ds]={picks:state.picks,group:$('group').value};
+  const saved=state.datasets[ds]??=memory.get('plot/'+ds,{});
+  if(changed)restorePlot(index.experiments,saved);
+  if(changed||prev!==activePage){
+    const run=saved[activePage];
+    $('run').dataset.preferred=run==='all'||/^\d+$/.test(run)?run:cv?'all':'0';
   }
-  if(changed||prev!==activePage)$('run').dataset.preferred=cv?'all':'0';
   list();redraw();
 }
 // A reference can supply many more columns than an experiment. Only these are on by default.
@@ -369,7 +413,7 @@ function setup(items){
   $('axisHint').hidden=$('moreAxes').hidden=true;
   for(const [i,id] of ['x','y','z'].entries()){
     const s=$(id);s.parentElement.hidden=dim==='parallel'||i>=Number(dim);
-    const prev=state.refAxes?.[i]??(keys.includes(s.value)?s.value:keys[i]);options(id,keys,prev);
+    const prev=state.refAxes?.[i]??s.value;options(id,keys,keys.includes(prev)?prev:keys[i]);
   }
   delete state.refAxes;
   if($('x').value===$('y').value&&keys.length>1)$('y').value=keys.find(k=>k!==$('x').value);
@@ -380,7 +424,7 @@ function resize(){
   if(window.Plotly&&$('chart').data&&!$('charts').hidden)Plotly.Plots.resize($('chart'));
 }
 $('dataset').onchange=()=>startPlot(activePage).catch(e=>message(e.message));
-$('group').onchange=()=>{state.datasets[prevDataset].group=$('group').value;groupChanged()};
+$('group').onchange=groupChanged;
 $('keyword').oninput=$('algorithm').onchange=$('mode').onchange=list;
 $('clear').onclick=()=>{state.picks.clear();state.filter=false;list();redraw()};
 $('selectedOnly').onclick=()=>{state.filter=!state.filter;list()};
@@ -392,6 +436,13 @@ function drawer(closed){
 $('toggle').onclick=()=>drawer(!$('workspace').classList.contains('closed'));
 $('collapse').onclick=()=>drawer(true);
 if(innerWidth<961)drawer(true);
+// Save after the control's own handler updates picks, run options and axes.
+$('charts').addEventListener('change',savePlot);
+$('charts').addEventListener('click',event=>{
+  if(event.target.closest('button'))savePlot();
+});
+$('keyword').addEventListener('input',savePlot);
+$('styles').addEventListener('toggle',()=>{if(secret)saveView()});
 $('reset').onclick=()=>{
   const prefix=lineMode()+'/';
   for(const {key} of referenceStyles()){delete colors[key];delete lineSettings[prefix+key]}

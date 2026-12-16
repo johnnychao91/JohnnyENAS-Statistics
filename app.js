@@ -1,10 +1,47 @@
 'use strict';
 const $=id=>document.getElementById(id);
 function el(tag,s) { const c=document.createElement(tag); if(s!=null)c.textContent=s;return c; }
+const prefix='enas-stat-', cookieName=prefix+'view';
 const memory={
- get(name,fallback){try{return JSON.parse(localStorage.getItem('enas-stat-'+name))??fallback}catch{return fallback}},
- set(name,value){try{localStorage.setItem('enas-stat-'+name,JSON.stringify(value))}catch{}}
+ get(name,fallback){try{return JSON.parse(localStorage.getItem(prefix+name))??fallback}catch{return fallback}},
+ set(name,value){try{localStorage.setItem(prefix+name,JSON.stringify(value))}catch{message('瀏覽器無法儲存設定，請檢查網站儲存權限或可用空間。')}}
 };
+// Keep the cookie small. Selections, free text and styles stay in browser storage.
+const cookiePath=new URL('.',location.href).pathname;
+const cookieScope='; Path='+cookiePath+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
+const viewFields=['dataset','engine','format','dimension','scale','sort','legend','band','pareto','ideal','front'];
+function readView(){
+  try{
+    const entry=document.cookie.split('; ').find(c=>c.startsWith(cookieName+'='));
+    if(entry)return JSON.parse(decodeURIComponent(entry.slice(cookieName.length+1)))||{};
+  }catch{}
+  return memory.get('viewFallback',{});
+}
+function restoreView(){
+  const saved=readView();
+  for(const id of viewFields){
+    const field=$(id),value=saved[id];
+    if(field.type==='checkbox'){
+      if(typeof value==='boolean')field.checked=value;
+    }else if(Array.from(field.options).some(o=>o.value===value))field.value=value;
+  }
+  if(Number.isInteger(saved.val)&&valKeys[saved.val])state.dimension=saved.val;
+  if(typeof saved.closed==='boolean')drawer(saved.closed);
+  if(typeof saved.styles==='boolean')$('styles').open=saved.styles;
+  if(!location.hash&&Array.from(document.querySelectorAll('nav a')).some(a=>a.hash===saved.page))
+    history.replaceState(null,'',saved.page);
+}
+function saveView(){
+  if(!secret)return;
+  const view={page:'#'+activePage,val:state.dimension,closed:$('workspace').classList.contains('closed'),styles:$('styles').open};
+  for(const id of viewFields)view[id]=$(id).type==='checkbox'?$(id).checked:$(id).value;
+  const entry=cookieName+'='+encodeURIComponent(JSON.stringify(view));
+  try{
+    if(!document.cookie.split('; ').includes(entry))document.cookie=entry+cookieScope+'; Max-Age=31536000';
+    if(document.cookie.split('; ').includes(entry))return;
+  }catch{}
+  memory.set('viewFallback',view);
+}
 const info={}, storeKey='enas-display';
 let secret,worker,abortJob,activePage,toastTimer;
 function message(msg){
@@ -71,7 +108,16 @@ async function enter(saved) {
 }
 $('entry').onsubmit=e=>{e.preventDefault();enter()};
 $('lock').onclick=()=>{try{sessionStorage.removeItem(storeKey)}catch{}location.reload()};
-window.addEventListener('hashchange',route);
+$('clearCookies').onclick=()=>{
+  if(!confirm('要刪除本站 Cookie 並恢復預設設定嗎？\n這會清除這個瀏覽器中的實驗勾選、篩選條件、圖表樣式和相關係數設定，並保留目前登入狀態。'))return;
+  try{
+    document.cookie=cookieName+'='+cookieScope+'; Max-Age=0';
+    for(const key of Object.keys(localStorage))if(key.startsWith(prefix))localStorage.removeItem(key);
+    location.reload();
+  }catch{message('無法清除設定，請檢查瀏覽器的網站儲存權限。')}
+};
+window.addEventListener('hashchange',()=>{route();saveView()});
 window.addEventListener('DOMContentLoaded',()=>{
+  restoreView();
   try{const t=sessionStorage.getItem(storeKey);if(t)enter(t)}catch{}
 });

@@ -1,6 +1,7 @@
 'use strict';
 // Reference snapshots are independent of experiment filters, and keep the local viewer's Run # positions.
 const referencePicks=new Map();
+const referenceId=r=>String(r.projection??r.metrics.join(','));
 let refEntries=[],refRevision=0;
 function referenceName(r) {
   if(r.projection!==null)return '驗證理想 · '+valButtons[r.projection].textContent;
@@ -13,7 +14,7 @@ function referenceStyles(){
   const palette=['#522a88','#be492b','#365e62','#956116','#264a94'];
   const result=activeReferences().map((r,i)=>{
     // Use the front definition, not its position in the list or the current seed.
-    const key=['ref',prevDataset,r.space,r.batch,r.projection??r.metrics.join(',')].join('/');
+    const key=['ref',prevDataset,r.space,r.batch,referenceId(r)].join('/');
     return {key,name:referenceName(r)+' · Archive '+r.batch,color:colors[key]||palette[i%palette.length],source:r};
   });
   if(activePage==='validation'&&$('ideal').checked&&state.index.ideal[state.dimension]?.length){
@@ -31,7 +32,10 @@ function refreshReferenceCount() {
 function renderReferences(entries) {
   const batch=Number($('refBatch').value),ds=$('dataset').value;
   const scope=[ds,activePage,batch].join('/');
-  if(!referencePicks.has(scope))referencePicks.set(scope,new Set());
+  if(!referencePicks.has(scope)){
+    const previous=memory.get('refs/'+scope,[]);
+    referencePicks.set(scope,new Set(Array.isArray(previous)?previous:[]));
+  }
   const picks=referencePicks.get(scope);
   refEntries=entries.filter(r=>r.space===activePage&&r.batch===batch);
   const groups=new Map();
@@ -45,31 +49,38 @@ function renderReferences(entries) {
     }
     const row=el('label'),box=el('input'),n=r.counts.filter(Boolean).length;
     box.type='checkbox';box.disabled=!n;
-    box.checked=r.selected=!!n&&picks.has(r.file);
+    const id=referenceId(r);
+    box.checked=r.selected=!!n&&picks.has(id);
+    if(r.selected)groups.get(group).open=true;
     row.title=n?'可用座標 '+r.axes.join('、'):'此快照未收錄對應資料';
     row.append(box,referenceName(r),el('small',n?n+'/'+r.seeds.length+' seeds':'無快取'));
     box.onchange=()=>{
       r.selected=box.checked;
       if(r.selected){
-        picks.add(r.file);
+        picks.add(id);
         $('front').value='archive';
         if(activePage==='search'&&r.metrics.length){
           const axes=['flops',...r.metrics];
           if($('dimension').value==='3'&&axes.length<3)$('dimension').value='2';
           if($('dimension').value!=='parallel')state.refAxes=axes;
         }
-      } else picks.delete(r.file);
+      } else picks.delete(id);
+      memory.set('refs/'+scope,[...picks]);
       redraw();
     };
     groups.get(group).append(row);
   }
   $('clearRefs').onclick=()=>{
     picks.clear();
+    memory.set('refs/'+scope,[]);
     for(const r of refEntries)r.selected=false;
     for(const c of $('refOptions').querySelectorAll('input'))c.checked=false;
     redraw();
   };
-  $('refBatch').onchange=()=>{renderReferences(entries);redraw()};
+  $('refBatch').onchange=()=>{
+    memory.set('batch/'+ds+'/'+activePage,$('refBatch').value);
+    renderReferences(entries);redraw();
+  };
   refreshReferenceCount();
 }
 async function loadReferences(ds,refresh=false) {
@@ -88,7 +99,7 @@ async function loadReferences(ds,refresh=false) {
     const entries=await readJSON(path);
     if(revision!==refRevision||ds!==$('dataset').value||page!==activePage)return;
     const batches=sorted(entries.filter(r=>r.space===page).map(r=>String(r.batch)));
-    options('refBatch',batches,$('refBatch').value);
+    options('refBatch',batches,memory.get('batch/'+ds+'/'+page,$('refBatch').value));
     $('refBatch').disabled=$('clearRefs').disabled=!batches.length;
     renderReferences(entries);
   } catch {
