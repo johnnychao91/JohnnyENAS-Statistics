@@ -91,14 +91,16 @@ $('refIdealBox').onchange=()=>{$('ideal').checked=$('refIdealBox').checked;redra
 $('ideal').onchange=()=>{$('refIdealBox').checked=$('ideal').checked};
 
 async function referenceLines(ds,refs,keys,position) {
-  const lines=[],warnings=[];
+  const lines=[],warnings=[],legend=[];
   for(const [i,r] of refs.entries()){
     const name=referenceName(r);
+    const color=['#522a88','#be492b','#365e62','#956116','#264a94'][i%5];
+    const item={name:name+' · Archive '+r.batch,color,drawn:0};
+    legend.push(item);
     if(!keys.every(k=>r.axes.includes(k))){warnings.push(name+' 缺少所選座標');continue}
     let records;
     try {records=await readJSON('references/'+ds+'/'+r.file+'.bin')}
     catch {warnings.push(name+' 讀取失敗');continue}
-    let shown=0;
     for(const row of records){
       if(position!=='all'&&row.id!==Number(position))continue;
       if(row.seed!==r.seeds[row.id]||!keys.every(k=>row.columns[k]))continue;
@@ -107,12 +109,13 @@ async function referenceLines(ds,refs,keys,position) {
       if(!pts.length)continue;
       const mapped=r.space==='validation'||r.projection!==null||r.metrics.length>1;
       if(!mapped)pts.sort((a,b)=>a[0]-b[0]);
-      lines.push({name:name+' · Archive '+r.batch+' · seed '+row.seed,color:['#522a88','#be492b','#365e62','#956116','#264a94'][i%5],
-        pts,seed:row.seed,reference:true,mapped});
-      shown++;
+      const label=name+' · Archive '+r.batch+' · seed '+row.seed;
+      lines.push({name:label,color,pts,seed:row.seed,reference:true,mapped});
+      if(position!=='all')item.name=label;
+      item.drawn++;
     }
-    const missing=(position==='all'?r.seeds.length:1)-shown;
+    const missing=(position==='all'?r.seeds.length:1)-item.drawn;
     if(missing)warnings.push(name+' 有 '+missing+' 個 run 缺少參考點');
   }
-  return {lines,warnings};
+  return {lines,warnings,legend};
 }

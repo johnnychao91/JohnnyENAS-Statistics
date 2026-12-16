@@ -83,10 +83,55 @@ function parallel(lines,keys,traces,layout) {
   }));
   const colorscale=lines.flatMap((l,i)=>[[i/lines.length,l.color],[(i+1)/lines.length,l.color]]);
   traces.push({type:'parcoords',dimensions,line:{color:lines.flatMap((l,i)=>l.pts.map(()=>i+.5)),cmin:0,cmax:lines.length,colorscale,showscale:false}});
-  layout.title=undefined;layout.margin={l:56,r:56,t:62,b:82};
-  if($('legend').checked)layout.annotations=lines.slice(0,8).map((l,i)=>({xref:'paper',yref:'paper',x:(i%4+.5)/4,y:-.08-.065*Math.floor(i/4),
-    text:'● '+l.name,showarrow:false,font:{size:11,color:l.color}}));
+  layout.title=undefined;layout.margin={l:56,r:56,t:62,b:40};
 }
+// Place labels in the bottom margin in pixels. Paper-relative negative y values
+// can push rows off tall charts. Plotly annotations also travel with image exports.
+function parallelLegend(chart,entries){
+  const canvas=document.createElement('canvas').getContext('2d');
+  const family='"Segoe UI", "Microsoft JhengHei", sans-serif';
+  canvas.font='12px '+family;
+  const all=$('run').value==='all';
+  const labels=entries.map(({name,color,drawn})=>{
+    const suffix=!drawn?' · 無資料':all?' · '+drawn+' runs':'';
+    return {text:(drawn?'● ':'○ ')+name+suffix,color:drawn?color:'#627971'};
+  });
+  const measure=text=>canvas.measureText(text).width;
+  function arrange(){
+    const width=Math.max(90,chart.clientWidth-32);
+    const annotations=[];
+    let x=0,y=36,rowHeight=0;
+    for(const {text,color} of labels){
+      const parts=[];
+      let part='';
+      for(const ch of text){
+        if(part&&measure(part+ch)>width-14){parts.push(part);part=''}
+        part+=ch;
+      }
+      parts.push(part);
+      const size=Math.ceil(Math.max(...parts.map(measure)))+14;
+      if(x&&x+size>width){y+=rowHeight;x=0;rowHeight=0}
+      annotations.push({xref:'paper',yref:'paper',x:0,y:0,xshift:x-40,yshift:-y,
+        xanchor:'left',yanchor:'top',align:'left',showarrow:false,
+        text:parts.join('<br>'),font:{family,size:12,color}});
+      x+=size+12;
+      rowHeight=Math.max(rowHeight,parts.length*17+8);
+    }
+    const bottom=y+rowHeight+8;
+    chart.style.minHeight=(bottom+280)+'px';
+    return {annotations,bottom};
+  }
+  let width=chart.clientWidth;
+  const observer=new ResizeObserver(()=>{
+    if(!chart.clientWidth||chart.clientWidth===width||chart.data?.[0]?.type!=='parcoords')return;
+    width=chart.clientWidth;
+    const {annotations,bottom}=arrange();
+    Plotly.relayout(chart,{annotations,'margin.b':bottom,autosize:true});
+  });
+  observer.observe(chart);
+  return {observer,...arrange()};
+}
+let legendObserver;
 function pretty(k){return labels[k]|| (k.startsWith('F[')||k==='rev-jacov'?k:'−'+k)}
 function fronts(data,keys,traces,layout,references){
   const val=activePage==='validation',last=$('front').value==='last_gen',only=$('pareto').checked;
@@ -98,6 +143,7 @@ function fronts(data,keys,traces,layout,references){
   for(const d of data)for(const r of d.runs){
     const snapshot=r[$('front').value],pts=snapshot&&project(snapshot,keys,val,only,last);
     if(!pts?.length){skipped++;continue}
+    d.drawn++;
     total+=pts.length;
     lines.push({name:d.name+($('run').value==='all'?' · #'+r.id:''),color:d.color,pts,seed:r.seed});
   }
@@ -197,6 +243,8 @@ async function redraw(){
   const keys=activePage==='validation'?valKeys[state.dimension]:search;
   const progress=$('progress'),feedback=$('feedback'),chart=$('chart');
   $('download').disabled=true;progress.hidden=true;$('caption').textContent='';
+  legendObserver?.disconnect();
+  chart.style.minHeight='';
   if(window.Plotly&&chart.data)Plotly.purge(chart);
   chart.style.height='';
   const refs=activeReferences(),ideal=activePage==='validation'&&$('ideal').checked&&state.index.ideal[state.dimension]?.length;
@@ -216,19 +264,25 @@ async function redraw(){
         const e=item.e;
         const records=await readJSON('plots/'+ds+'/'+e.id+'.bin');
         const runs=records.filter((r,pos)=>runSet(e).has(pos)&&(run==='all'||pos===Number(run))&&(!cv||r.curve));
-        if(runs.length)data[i+j]={...item,runs};
+        data[i+j]={...item,runs,drawn:0};
         if(rev===state.revision)progress.value++;
       }));
       if(rev!==state.revision)return;
     }
     await library;
     if(rev!==state.revision)return;
-    const shown=data.filter(Boolean);
+    const shown=data.filter(item=>item.runs.length);
     if(!shown.length&&!referenceData.lines.length&&!ideal)throw Error(referenceData.warnings.join('。')||(cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。'));
     const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent),font:{size:16},x:.5},
       margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
       showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
     const caption=cv?convergence(shown,traces,layout):fronts(shown,keys,traces,layout,referenceData.lines);
+    if(traces[0].type==='parcoords'&&$('legend').checked){
+      const legend=parallelLegend(chart,[...referenceData.legend,...data]);
+      layout.annotations=legend.annotations;
+      layout.margin.b=legend.bottom;
+      legendObserver=legend.observer;
+    }
     if(traces[0].type==='scatter')layout.dragmode='pan';
     if(layout.height)chart.style.height=layout.height+'px';
     feedback.textContent='正在繪圖…';
