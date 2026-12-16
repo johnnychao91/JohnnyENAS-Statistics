@@ -65,8 +65,7 @@ function project(s,keys,val,filter,last){
   }
   return out;
 }
-function normalized(a){
-  const mode=$('scale').value;
+function normalized(a,mode){
   if(mode==='rank'){
     const b=a.slice().sort((u,v)=>u-v),map=new Map();
     for(let i=0,j;i<b.length;i=j){j=i+1;while(j<b.length&&b[j]===b[i])j++;map.set(b[i],(i+j-1)/2/Math.max(1,a.length-1))}
@@ -79,7 +78,9 @@ function normalized(a){
 }
 function parallel(lines,keys,traces,layout) {
   const all=lines.flatMap(l=>l.pts);
-  const dimensions=keys.map((k,i)=>({label:pretty(k),values:normalized(all.map(p=>p[i])),range:[0,1]}));
+  const dimensions=keys.map((k,i)=>({
+    label:pretty(k),values:normalized(all.map(p=>p[i]),axisModes.get(k)||$('scale').value),range:[0,1]
+  }));
   const colorscale=lines.flatMap((l,i)=>[[i/lines.length,l.color],[(i+1)/lines.length,l.color]]);
   traces.push({type:'parcoords',dimensions,line:{color:lines.flatMap((l,i)=>l.pts.map(()=>i+.5)),cmin:0,cmax:lines.length,colorscale,showscale:false}});
   layout.title=undefined;layout.margin={l:56,r:56,t:62,b:82};

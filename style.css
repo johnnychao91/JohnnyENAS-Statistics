@@ -60,6 +60,12 @@ pre{overflow:auto;font-size:12px}
 .topbar{padding:10px 14px;gap:15px}#counter,#caption,#feedback{font-size:13px;color:#466e65}
 #redraw{margin-left:auto}
 #controls,#frontControls,#styles{margin:12px 0}#controls{gap:12px}
+#searchAxes:has(#norm:not([hidden])){flex:1 1 100%;min-width:0}
+#axisScales{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
+#axisScales label{min-width:0;overflow-wrap:anywhere}
+#axisScales select{font-size:13px;padding:6px}
+#axisScales .custom{color:#075c4d;font-weight:600}
+#axisScales .custom select{border-color:#74c5a9;background:#edf8f4}
 #styles{border-top:1px solid #edf2ef;padding-top:7px}
 #styleRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;margin:5px 0}
 #styleRows label{display:grid;grid-template-columns:32px 1fr;align-items:center}

@@ -142,6 +142,35 @@ async function startPlot(prev){
   if(changed||prev!==activePage)$('run').dataset.preferred=cv?'all':'0';
   list();redraw();
 }
+// Axis order and the common set of metrics can change when adding a reference.
+const axisModes=new Map();
+function showAxisScales(keys){
+  const box=$('axisScales'),base=$('scale');
+  if(keys.length!==box.children.length||keys.some((key,i)=>box.children[i].dataset.key!==key)){
+    box.replaceChildren(...keys.map(key=>{
+      const label=el('label',pretty(key)),select=el('select');
+      label.dataset.key=key;
+      select.append(new Option('',''),...Array.from(base.options,o=>new Option(o.text,o.value)));
+      select.onchange=()=>{
+        if(select.value)axisModes.set(key,select.value);
+        else axisModes.delete(key);
+      };
+      label.append(select);
+      return label;
+    }));
+  }
+  for(const label of box.children){
+    const select=label.lastElementChild;
+    select.options[0].text='沿用 · '+base.selectedOptions[0].text;
+    select.value=axisModes.get(label.dataset.key)||'';
+    label.classList.toggle('custom',!!select.value);
+  }
+  $('resetScales').disabled=!keys.some(k=>axisModes.has(k));
+}
+$('resetScales').onclick=()=>{
+  for(const label of $('axisScales').children)axisModes.delete(label.dataset.key);
+  redraw();
+};
 function setup(items){
   $('front').options[1].disabled=!items.some(e=>e.last);
   if($('front').options[1].disabled)$('front').value='archive';
@@ -157,14 +186,18 @@ function setup(items){
   const series=refs.concat(items);
   const keys=Array.from(new Set(series.flatMap(e=>['flops',...e.metrics,...e.axes].filter(k=>e.axes.includes(k)))));
   const dim=$('dimension').value;
-  $('norm').hidden=dim!=='parallel';
+  $('norm').hidden=$('axisScales').hidden=dim!=='parallel';
   for(const [i,id] of ['x','y','z'].entries()){
     const s=$(id);s.parentElement.hidden=dim==='parallel'||i>=Number(dim);
     const prev=state.refAxes?.[i]??(keys.includes(s.value)?s.value:keys[i]);options(id,keys,prev);
   }
   delete state.refAxes;
   if($('x').value===$('y').value&&keys.length>1)$('y').value=keys.find(k=>k!==$('x').value);
-  if(dim==='parallel')return keys.filter(k=>series.every(e=>e.axes.includes(k)));
+  if(dim==='parallel'){
+    const common=keys.filter(k=>series.every(e=>e.axes.includes(k)));
+    showAxisScales(common);
+    return common;
+  }
   return ['x','y','z'].slice(0,Number(dim)).map(id=>$(id).value);
 }
 function resize(){
