@@ -232,9 +232,13 @@ function enablePanZoom(chart) {
     const panel=event.target.parentElement.getAttribute('class')?.match(/^x(\d*)y(\d*)$/);
     if(panel)return ['xaxis'+panel[1],'yaxis'+panel[2]];
   }
-  function render(){
+  function render(now){
     frame=0;
     if(!drag||!chart.data)return;
+    if(now!==undefined){
+      if(now<drag.next){schedule();return}
+      drag.next=frontFrameDeadline(drag.next,now);
+    }
     const [x,y]=drag.axes;
     Plotly.relayout(chart,{[x+'.range']:drag.x.slice(),[y+'.range']:drag.y.slice()});
   }
@@ -278,7 +282,7 @@ function enablePanZoom(chart) {
     event.preventDefault();event.stopPropagation();
     finish();
     const [x,y]=ids.map(id=>chart._fullLayout[id].range.slice());
-    drag={axes:ids,x,y,rect:event.target.getBoundingClientRect(),left:event.clientX,top:event.clientY,events:new AbortController()};
+    drag={axes:ids,x,y,rect:event.target.getBoundingClientRect(),left:event.clientX,top:event.clientY,events:new AbortController(),next:0};
     const opts={signal:drag.events.signal,capture:true};
     window.addEventListener('mousemove',move,opts);
     window.addEventListener('wheel',wheel,{...opts,passive:false});

@@ -16,7 +16,7 @@ async function installFont(){
 async function boot(){
   step('正在載入瀏覽器版 Python…');
   const [font,source,loader]=await Promise.all([
-    installFont(),asset('./figure.py?v=lines1').then(r=>r.text()),
+    installFont(),asset('./figure.py?v=drag1').then(r=>r.text()),
     asset(base+'pyodide.js',{integrity:'sha256-cY1A8cAV3SXsckzI/E4jJdakWpKuIlEh/2lT8iShb3I='}).then(r=>r.arrayBuffer())
   ]);
   const url=URL.createObjectURL(new Blob([loader],{type:'text/javascript'}));
@@ -31,7 +31,7 @@ async function boot(){
 }
 const runtime=boot();
 runtime.then(()=>postMessage({ready:true}),err=>postMessage({error:String(err)}));
-self.onmessage=async({data:{id,payload,width,height,view,format}})=>{
+self.onmessage=async({data:{id,payload,width,height,view,format,orbit}})=>{
   try{
     const py=await runtime;
     if(payload){
@@ -40,6 +40,10 @@ self.onmessage=async({data:{id,payload,width,height,view,format}})=>{
       py.runPython('try:\n    create(json.loads(spec_json), *json.loads(size_json))\nfinally:\n    del spec_json');
     }
     py.globals.set('view_json',JSON.stringify(view||null));
+    if(orbit){
+      const matrix=JSON.parse(py.runPython('camera(json.loads(view_json))'));
+      postMessage({id,matrix});return;
+    }
     py.globals.set('fmt',format||'');
     const result=py.runPython('export(fmt) if fmt else draw(json.loads(view_json))');
     try{

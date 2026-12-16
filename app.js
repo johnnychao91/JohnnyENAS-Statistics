@@ -116,7 +116,7 @@ async function enter(saved) {
 $('entry').onsubmit=e=>{e.preventDefault();enter()};
 $('lock').onclick=()=>{try{sessionStorage.removeItem(storeKey)}catch{}location.reload()};
 $('clearCookies').onclick=()=>{
-  if(!confirm('要刪除本站 Cookie 並恢復預設設定嗎？\n這會清除這個瀏覽器中的實驗勾選、篩選條件、圖表樣式和相關係數設定，並保留目前登入狀態。'))return;
+  if(!confirm('確定要刪除本站 Cookie 並清除本機設定嗎？\n這會清除實驗勾選、篩選條件、圖表樣式和相關係數設定，保留目前登入狀態。\n刪除後無法復原。如需備份，請先取消並匯出 JSON。'))return;
   try{
     document.cookie=cookieName+'='+cookieScope+'; Max-Age=0';
     for(const key of Object.keys(localStorage))if(key.startsWith(prefix))localStorage.removeItem(key);

@@ -8,7 +8,7 @@ const figures=(()=>{
   function ready(){
     if(boot)return boot;
     boot=new Promise((resolve,reject)=>{
-      worker=new Worker('./mpl-worker.js?v=lines1');
+      worker=new Worker('./mpl-worker.js?v=drag1');
       const timeout=setTimeout(()=>fail(Error('Matplotlib 啟動逾時')),65000);
       function fail(error){
         clearTimeout(timeout);
@@ -62,14 +62,19 @@ const figures=(()=>{
     const {width,height,panels}=meta;
     if(canvas.width!==width)canvas.width=width;
     if(canvas.height!==height)canvas.height=height;
-    canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(bytes.buffer,bytes.byteOffset,bytes.byteLength),width,height),0,0);
+    const pixels=new ImageData(new Uint8ClampedArray(bytes.buffer,bytes.byteOffset,width*height*4),width,height);
+    canvas.getContext('2d').putImageData(pixels,0,0);
+    dragPreview.hide();
+    dragPreview.cache(s,panels,pixels,bytes);
     s.rects=panels.map(p=>p.rect);
     if(!s.view){
-      s.view=panels;s.home=structuredClone(panels);s.history=[structuredClone(panels)];s.index=0;
+      s.view=panels.map(({rect,x,y,z,elev,azim})=>({rect,x,y,z,elev,azim}));
+      s.home=structuredClone(s.view);s.history=[structuredClone(s.view)];s.index=0;
     }
     buttons(s);
   }
   function reset(){
+    dragPreview.hide();
     current=null;gesture=null;clearTimeout(wheelTimer);clearTimeout(resizeTimer);
     box.hidden=pane.hidden=true;
     $('mplCoords').textContent='';
@@ -104,6 +109,8 @@ const figures=(()=>{
   document.addEventListener('fullscreenchange',resized);
   // Collapse bursts of mouse input into the newest pending frame.
   async function update(s,rebuild=false){
+    if(s!==current)return;
+    if(s.previewing){dragPreview.cancel();s.previewing=false}
     s.dirty=true;
     s.rebuild||=rebuild;
     if(s.busy)return;
@@ -113,10 +120,10 @@ const figures=(()=>{
         const data=s.rebuild?{payload:s.spec,...s.dims}:{};
         s.dirty=s.rebuild=false;
         const result=await request({...data,view:s.view});
-        if(s===current)paint(s,result);
+        if(s===current&&!s.previewing&&!s.dirty)paint(s,result);
       }
     }catch(error){
-      if(s===current){console.warn(error);message('圖表更新失敗，請重新繪製。')}
+      if(s===current){dragPreview.hide();console.warn(error);message('圖表更新失敗，請重新繪製。')}
     }finally{s.busy=false}
   }
   function record(s){
@@ -167,9 +174,9 @@ const figures=(()=>{
     setX(s,zoom(v.x,factor,v.z ? .5 : (x-l)/(r-l)));
     v.y=zoom(v.y,factor,v.z ? .5 : (b-y)/(b-t));
     if(v.z)v.z=zoom(v.z,factor);
-    update(s);
+    dragPreview.move(s,request);
     clearTimeout(wheelTimer);
-    wheelTimer=setTimeout(()=>{if(!gesture)record(s)},180);
+    wheelTimer=setTimeout(()=>{if(!gesture&&s.previewing){record(s);update(s)}},130);
   },{passive:false});
   canvas.onpointerdown=e=>{
     const s=current;if(!s||e.button||!e.isPrimary)return;
@@ -199,6 +206,11 @@ const figures=(()=>{
         width:Math.abs(x-g.x)*sx+'px',height:Math.abs(y-g.y)*sy+'px'});
       return;
     }
+    move(s,g,x,y);
+  };
+  function move(s,g,x,y){
+    if(x===g.x&&y===g.y)return;
+    const [l,t,r,b]=s.rects[g.i],v=s.view[g.i];
     const dx=(x-g.x)/(r-l),dy=(y-g.y)/(b-t);
     if(v.z){
       v.elev-=dy*180;v.azim-=dx*180;
@@ -207,8 +219,8 @@ const figures=(()=>{
       v.y=v.y.map(a=>a+dy*(v.y[1]-v.y[0]));
     }
     g.x=x;g.y=y;
-    update(s);
-  };
+    dragPreview.move(s,request);
+  }
   canvas.onpointerup=e=>{
     const s=current,g=gesture;if(!g||g.id!==e.pointerId)return;
     gesture=null;box.hidden=true;
@@ -219,6 +231,7 @@ const figures=(()=>{
         k.splice(to,0,...k.splice(g.axis,1));
         rememberAxes(k);redraw();
       }
+      if(s.previewing){record(s);update(s)}
       return;
     }
     if(s.zoom&&Math.abs(x-g.x)>4&&Math.abs(y-g.y)>4){
@@ -226,12 +239,21 @@ const figures=(()=>{
       v.y=[Math.max(y,g.y),Math.min(y,g.y)].map(a=>at(v.y,(b-a)/(b-t)));
       update(s);
     }
+    if(!s.zoom)move(s,g,x,y);
+    if(s.previewing)update(s);
     record(s);
   };
-  canvas.onlostpointercapture=canvas.onpointercancel=()=>{gesture=null;box.hidden=true};
+  function interrupted(){
+    if(!gesture)return;
+    gesture=null;box.hidden=true;
+    if(current?.previewing){record(current);update(current)}
+  }
+  canvas.onlostpointercapture=canvas.onpointercancel=interrupted;
+  window.addEventListener('blur',interrupted);
   canvas.onpointerleave=()=>{$('mplCoords').textContent=''};
   async function download(name,format){
     const s=current;if(!s)return;
+    if(s.previewing){record(s);await update(s)}
     const {bytes}=await request({format});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([bytes],{type:'image/'+({jpg:'jpeg',svg:'svg+xml'}[format]||format)}));

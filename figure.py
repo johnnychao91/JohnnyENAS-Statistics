@@ -186,25 +186,68 @@ def create(p, width, height):
         front(p, width, height)
 
 
+def set_view(ax, state):
+    ax.set_xlim(state["x"])
+    ax.set_ylim(state["y"])
+    if ax.name == "3d":
+        ax.set_zlim(state["z"])
+        ax.view_init(elev=state["elev"], azim=state["azim"])
+
+
+def camera(view):
+    # Same projection as the local WebAgg orbit preview, in canvas pixels.
+    ax = fig.axes[0]
+    set_view(ax, view[0])
+    a = ax.transData.get_affine().get_matrix()
+    screen = np.array([[a[0, 0], 0, 0, a[0, 2]],
+                       [0, -a[1, 1], 0, fig.canvas.get_width_height()[1]-a[1, 2]],
+                       [0, 0, 1, 0], [0, 0, 0, 1]])
+    return json.dumps((screen @ ax.get_proj()).ravel().tolist())
+
+
 def draw(view):
     if view:
         for ax, state in zip(fig.axes, view):
-            ax.set_xlim(state["x"])
-            ax.set_ylim(state["y"])
-            if ax.name == "3d":
-                ax.set_zlim(state["z"])
-                ax.view_init(elev=state["elev"], azim=state["azim"])
+            set_view(ax, state)
     canvas = fig.canvas
-    canvas.draw()
+    # Separate overlapping HV/IGD legends from the moving data. Save only
+    # the small covered rectangles, then draw legends in their original order.
+    legends = [ax.legend_ for ax in fig.axes if len(fig.axes) == 2 and ax.legend_]
+    for legend in legends:
+        legend.set_animated(True)
+    try:
+        canvas.draw()
+    finally:
+        for legend in legends:
+            legend.set_animated(False)
     w, h = canvas.get_width_height()
+    renderer = canvas.get_renderer()
+    def bounds(artist):
+        x0, y0, x1, y1 = artist.get_window_extent(renderer).extents
+        return [max(0, math.floor(x0)-1), max(0, h-math.ceil(y1)-1),
+                min(w, math.ceil(x1)+1), min(h, h-math.floor(y0)+1)]
+
     panels = []
+    patches = []
     for ax in fig.axes:
         left, bottom, right, top = ax.bbox.extents
         panel = dict(rect=[left, h-top, right, h-bottom], x=ax.get_xlim(), y=ax.get_ylim())
         if ax.name == "3d":
-            panel.update(z=ax.get_zlim(), elev=ax.elev, azim=ax.azim)
+            keep = [ax.title, *fig.legends] + ([ax.legend_] if ax.legend_ else [])
+            panel.update(z=ax.get_zlim(), elev=ax.elev, azim=ax.azim, keep=[bounds(a) for a in keep])
+        else:
+            for i, (key, labels) in enumerate(zip("xy", (ax.get_xticklabels(), ax.get_yticklabels()))):
+                lo, hi = panel[key]
+                panel["ticks"+key] = [[float(t.get_position()[i]), *bounds(t)] for t in labels
+                                      if t.get_text() and lo <= t.get_position()[i] <= hi]
+        if ax.legend_ in legends:
+            x0, y0, x1, y1 = bounds(ax.legend_)
+            if y0 < h-bottom and y1 > h-top and x1 > x0:
+                panel["legend"] = [x0, y0, x1, y1]
+                patches.append(np.asarray(canvas.buffer_rgba())[y0:y1, x0:x1].tobytes())
+            ax.draw_artist(ax.legend_)
         panels.append(panel)
-    return json.dumps(dict(width=w, height=h, panels=panels)), bytes(canvas.buffer_rgba())
+    return json.dumps(dict(width=w, height=h, panels=panels)), b"".join([canvas.buffer_rgba(), *patches])
 
 
 def export(fmt):

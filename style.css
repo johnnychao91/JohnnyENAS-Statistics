@@ -22,6 +22,9 @@ nav a.active,nav a:hover,header button:hover{background:#def2eb;color:#123e37}
 #settingsStatus{min-height:1.5em;margin-bottom:14px;color:var(--teal)}
 #settingsStatus.error{color:#a23d32}
 #settingsDialog small{flex:1 1 230px;color:#47665d;font-size:13px}
+#settingsDialog .clearSettings{margin-top:16px;padding-top:14px;border-top:1px solid var(--edge);gap:12px}
+#clearCookies{color:#a03629;border-color:#dfb9b5;background:white}
+#clearCookies:hover{background:#fff2ef}
 @media(max-width:530px){
  #settingsDialog>.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  #settingsDialog{padding:16px}
@@ -97,10 +100,10 @@ pre{overflow:auto;font-size:12px}
 #styleRows input[type=color]{padding:2px;height:34px}
 #chart{width:100%;height:clamp(384px,calc(100dvh - 411px),860px)}
 #view:has(#frontControls[hidden]) #chart{height:clamp(384px,calc(100dvh - 366px),860px)}
-#view:fullscreen{display:flex;flex-direction:column;overflow:auto;border:0;border-radius:0;padding-bottom:0}
+#view:fullscreen{display:flex;flex-direction:column;overflow:auto;border:0;border-radius:0;padding:0}
 #view:fullscreen>*{flex-shrink:0}
-#view:fullscreen #caption{display:none}
-#view:fullscreen :is(#styles,#frontControls){margin-top:0}
+#view:fullscreen>:is(.section-head,#controls,#frontControls,#styles,#caption){display:none}
+#view:fullscreen:has(#download:enabled)>:is(#progress,#feedback){display:none}
 #view:fullscreen #mplPane{display:flex;flex-direction:column;flex:1 0 420px}
 #view:fullscreen #mplStage{flex:1 0 0;min-height:0;overflow:auto}
 #view:fullscreen #mplBar{flex:none}
@@ -108,6 +111,7 @@ pre{overflow:auto;font-size:12px}
 #mplPane{background:white;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
 #mplStage{position:relative;min-width:0}
 #mplCanvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}
+#dragPreview{position:absolute;top:0;left:0;width:100%;height:auto;pointer-events:none}
 #mplCanvas:active{cursor:grabbing}
 #mplPane:has(#mplZoom[aria-pressed=true]) canvas{cursor:crosshair}
 #zoomBox{position:absolute;border:1px dashed #125c8a;background:#1779ae15;pointer-events:none}

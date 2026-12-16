@@ -4,10 +4,11 @@
 <meta name="robots" content="noindex,nofollow">
 <title>JohnnyENAS 實驗統計</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=transfer1"><link rel="stylesheet" href="./correlation.css">
+<link rel="stylesheet" href="./style.css?v=drag1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
-<script src="./app.js?v=transfer1" defer></script><script src="./references.js?v=prefs1" defer></script>
-<script src="./plots.js?v=transfer1" defer></script><script src="./figure.js?v=transfer1" defer></script><script src="./graphs.js?v=transfer1" defer></script>
+<script src="./app.js?v=drag1" defer></script><script src="./references.js?v=prefs1" defer></script>
+<script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
+<script src="./plots.js?v=transfer1" defer></script><script src="./figure.js?v=drag1" defer></script><script src="./graphs.js?v=drag1" defer></script>
 <script src="./settings.js?v=transfer1" defer></script>
 </head><body>
 <div id="gate">
@@ -27,8 +28,7 @@
 <div id="site" hidden>
 <header><strong>JohnnyENAS <span>實驗統計</span></strong><nav aria-label="工作區">
 <a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#correlation">指標相關係數</a>
-</nav><div class="row"><button id="copySettings" aria-haspopup="dialog">複製設定</button><button id="lock">鎖定</button>
-<button id="clearCookies" title="清除這個瀏覽器的實驗選取與圖表設定">刪除 Cookie</button></div></header>
+</nav><div class="row"><button id="copySettings" aria-haspopup="dialog">複製設定</button><button id="lock">鎖定</button></div></header>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
   <div class="section-head"><h2 id="settingsTitle">複製設定</h2><button id="closeSettings" aria-label="關閉">×</button></div>
   <p id="settingsHelp">按 <kbd>Ctrl+C</kbd> 複製全部設定，或在文字框中按 <kbd>Ctrl+A</kbd>、<kbd>Ctrl+V</kbd> 貼上另一份設定。</p>
@@ -42,6 +42,10 @@
   <div class="section-head">
     <small>套用後會取代本瀏覽器的本站設定。內容不含密碼或實驗原檔。</small>
     <button class="primary" id="applySettings">套用設定</button>
+  </div>
+  <div class="section-head clearSettings">
+    <button id="clearCookies">刪除 Cookie</button>
+    <small>清除這個瀏覽器的本站設定，保留登入狀態。</small>
   </div>
 </dialog>
 <main id="correlation" hidden>
@@ -165,7 +169,7 @@
   <details id="styles"><summary>圖例、顏色與線條設定</summary><div id="styleRows"></div><button id="reset">恢復預設配色、名稱與線條</button></details>
   <progress id="progress" hidden></progress><div id="feedback" role="status"></div>
   <div id="mplPane" hidden>
-    <div id="mplStage"><canvas id="mplCanvas" role="img"></canvas><div id="zoomBox" hidden></div></div>
+    <div id="mplStage"><canvas id="mplCanvas" role="img"></canvas><canvas id="dragPreview" aria-hidden="true" hidden></canvas><div id="zoomBox" hidden></div></div>
     <div id="mplBar" class="row slim" role="toolbar" aria-label="圖表工具">
       <button id="mplHome" title="恢復初始視野">原始視野</button>
       <button id="mplBack" aria-label="上一個視野" title="上一個視野">←</button>
