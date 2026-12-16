@@ -33,7 +33,21 @@ pre{overflow:auto;font-size:12px}
 #notice{margin-top:8px;min-height:21px;color:#a23d32}
 #workspace{display:grid;grid-template-columns:320px minmax(0,1fr);gap:14px;align-items:start}
 #workspace.closed{grid-template-columns:minmax(0,1fr)}
-.closed #drawer{display:none}
+.closed #sidebar{display:none}
+#sidebar{min-width:0}
+#referencePanel{margin-top:12px;padding:11px 14px}
+#referencePanel>details>summary{font-size:15px;font-weight:600}
+#refCount,#refNote,#refOptions small{font-size:12px;color:#506d63}
+#referencePanel .row{margin:6px 0;align-items:end}
+#referencePanel button,#refBatch{font-size:12px;padding:5px 7px}
+#refOptions details{border-top:1px solid var(--edge);padding:3px 0}
+#refOptions label,#refIdeal{display:flex;align-items:center;padding:5px 3px;gap:6px;cursor:pointer}
+#refOptions label:has(:checked){background:#e0f5ec}
+#refOptions label:has(:disabled){opacity:.67;cursor:default}
+#refOptions small{margin-left:auto;white-space:nowrap}
+#workspace:has(#referencePanel:not([hidden])) #drawer{max-height:clamp(405px,53dvh,650px);min-height:0}
+#workspace:has(#referencePanel:not([hidden])) #variants{min-height:84px}
+#refOptions{max-height:48dvh;overflow:auto}
 #drawer{display:flex;flex-direction:column;gap:11px;max-height:calc(100dvh - 166px);min-height:465px}
 #variants{overflow:auto;scrollbar-width:thin}
 .filters{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:7px}
@@ -58,7 +72,7 @@ pre{overflow:auto;font-size:12px}
 @media(max-width:960px){
  header{padding:12px 14px;gap:10px}nav{order:3;width:100%;gap:5px}nav a{flex:auto;text-align:center;font-size:12px;padding:6px}
  main{padding:12px 8px}section{padding:12px}#workspace{grid-template-columns:100%}
- #drawer{min-height:0;max-height:none}#variants{max-height:270px}
+ #drawer,#workspace:has(#referencePanel:not([hidden])) #drawer{min-height:0;max-height:none}#variants{max-height:270px}
  .topbar{gap:8px}#view .section-head{gap:10px}#chart{height:520px}
 }
 @media(max-width:530px){nav{display:grid;grid-template-columns:1fr 1fr}.row{gap:6px}#counter{order:4;width:100%}#entry{padding:26px}#controls{gap:8px}}

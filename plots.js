@@ -118,7 +118,11 @@ async function startPlot(prev){
   $('workspace').inert=true;$('redraw').disabled=true;
   $('feedback').textContent='載入 '+ds+' 實驗清單…';
   let index;
-  try {index=await readJSON('plots/'+ds+'/index.bin')}
+  try {
+    index=await readJSON('plots/'+ds+'/index.bin');
+    if(request!==state.revision||activePage==='correlation')return;
+    await loadReferences(ds);
+  }
   catch(e){$('feedback').textContent='讀取失敗，請重新載入。';throw e}
   finally{if(request===state.revision){$('workspace').inert=false;$('redraw').disabled=false}}
   if(request!==state.revision||activePage==='correlation')return;
@@ -139,24 +143,28 @@ async function startPlot(prev){
   list();redraw();
 }
 function setup(items){
-  const max=Math.max(1,...items.map(e=>e.seeds.length)),run=$('run');
+  $('front').options[1].disabled=!items.some(e=>e.last);
+  if($('front').options[1].disabled)$('front').value='archive';
+  const refs=activeReferences();
+  if(refEntries.length)refreshReferenceCount();
+  const max=Math.max(1,...items.concat(refs).map(e=>e.seeds.length)),run=$('run');
   const pref=run.dataset.preferred||run.value;delete run.dataset.preferred;
   run.replaceChildren(new Option('全部 runs','all'),...Array.from({length:max},(_,i)=>new Option('Run #'+i,i)));
   run.value=pref==='all'||Number(pref)<max?pref:'0';
   $('counter').textContent='已選 '+items.length+' / '+state.index.experiments.length+' 個變體';
-  $('front').options[1].disabled=!items.some(e=>e.last);
-  if($('front').options[1].disabled)$('front').value='archive';
   valButtons.forEach((b,i)=>b.classList.toggle('active',state.dimension===i));
   if(activePage!=='search')return;
-  const keys=Array.from(new Set(items.flatMap(e=>['flops',...e.metrics,...e.axes].filter(k=>e.axes.includes(k)))));
+  const series=refs.concat(items);
+  const keys=Array.from(new Set(series.flatMap(e=>['flops',...e.metrics,...e.axes].filter(k=>e.axes.includes(k)))));
   const dim=$('dimension').value;
   $('norm').hidden=dim!=='parallel';
   for(const [i,id] of ['x','y','z'].entries()){
     const s=$(id);s.parentElement.hidden=dim==='parallel'||i>=Number(dim);
-    const prev=keys.includes(s.value)?s.value:keys[i];options(id,keys,prev);
+    const prev=state.refAxes?.[i]??(keys.includes(s.value)?s.value:keys[i]);options(id,keys,prev);
   }
+  delete state.refAxes;
   if($('x').value===$('y').value&&keys.length>1)$('y').value=keys.find(k=>k!==$('x').value);
-  if(dim==='parallel')return keys.filter(k=>items.every(e=>e.axes.includes(k)));
+  if(dim==='parallel')return keys.filter(k=>series.every(e=>e.axes.includes(k)));
   return ['x','y','z'].slice(0,Number(dim)).map(id=>$(id).value);
 }
 function resize(){

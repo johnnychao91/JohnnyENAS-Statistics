@@ -87,10 +87,10 @@ function parallel(lines,keys,traces,layout) {
     text:'● '+l.name,showarrow:false,font:{size:11,color:l.color}}));
 }
 function pretty(k){return labels[k]|| (k.startsWith('F[')||k==='rev-jacov'?k:'−'+k)}
-function fronts(data,keys,traces,layout){
+function fronts(data,keys,traces,layout,references){
   const val=activePage==='validation',last=$('front').value==='last_gen',only=$('pareto').checked;
   const par=!val&&$('dimension').value==='parallel',space=keys.length===3&&!par;
-  const lines=[];
+  const lines=references.slice();
   if(val&&$('ideal').checked&&state.index.ideal[state.dimension]?.length)
     lines.push({name:prevDataset+' ideal',color:'#233332',pts:state.index.ideal[state.dimension].slice().sort((a,b)=>a[0]-b[0]),reference:true});
   let skipped=0,total=0;
@@ -100,7 +100,7 @@ function fronts(data,keys,traces,layout){
     total+=pts.length;
     lines.push({name:d.name+($('run').value==='all'?' · #'+r.id:''),color:d.color,pts,seed:r.seed});
   }
-  if(!total)throw Error('沒有符合這組座標的實驗資料，請更換指標或實驗。');
+  if(!lines.length)throw Error('沒有符合所選座標的實驗或參考資料。');
   if(par)parallel(lines,keys,traces,layout);
   else{
     const [xaxis,yaxis,zaxis]=keys.map(k=>axis(pretty(k)));
@@ -108,14 +108,15 @@ function fronts(data,keys,traces,layout){
     else Object.assign(layout,{xaxis,yaxis});
     for(const l of lines){
       const three=space?{z:l.pts.map(p=>p[2])}:{};
-      const connect=!space&&(l.reference||only||last);
+      const connect=!space&&!l.mapped&&(l.reference||only||last);
       traces.push({type:space?'scatter3d':'scatter',x:l.pts.map(p=>p[0]),y:l.pts.map(p=>p[1]),...three,
         mode:connect?'lines+markers':'markers',name:l.name,marker:{size:space?4:7,color:l.color,symbol:l.reference?'diamond':'circle',opacity:.88},
         line:{color:l.color,dash:l.reference?'dash':'solid',width:l.reference?2:1.4},
         hovertemplate:keys.map((k,i)=>pretty(k)+' %{'+['x','y','z'][i]+':.6g}').join('<br>')+(l.reference?'':'<br>seed '+l.seed)+'<extra>'+l.name+'</extra>'});
     }
   }
-  return total.toLocaleString()+' 個實驗點 · 各座標皆取最小值'+(par?' · 平行座標已正規化':'')+(skipped?' · '+skipped+' 個 run 缺少所選座標':'');
+  const nRef=lines.filter(l=>l.reference).reduce((n,l)=>n+l.pts.length,0);
+  return total.toLocaleString()+' 個實驗點 · '+nRef.toLocaleString()+' 個參考點 · 各座標皆取最小值'+(par?' · 平行座標已正規化':'')+(skipped?' · '+skipped+' 個 run 缺少所選座標':'');
 }
 // Plotly covers the SVG with a document-wide drag layer while panning. Handle
 // mouse pans on the plot area so wheel and movement share the same live ranges.
@@ -197,14 +198,18 @@ async function redraw(){
   $('download').disabled=true;progress.hidden=true;$('caption').textContent='';
   if(window.Plotly&&chart.data)Plotly.purge(chart);
   chart.style.height='';
-  if(!items.length){feedback.textContent='請在實驗清單勾選要比較的變體。';return}
+  const refs=activeReferences(),ideal=activePage==='validation'&&$('ideal').checked&&state.index.ideal[state.dimension]?.length;
+  if(!items.length&&!refs.length&&!ideal){feedback.textContent=cv?'請在實驗清單勾選要比較的變體。':'請勾選實驗或參考 front。';return}
   if(!cv&&(keys.length<2||keys.some(k=>!k)||new Set(keys).size!==keys.length)){
     feedback.textContent='請選擇不同的座標，或改選有共同指標的實驗。';return;
   }
-  feedback.textContent='正在讀取實驗資料…';progress.hidden=false;progress.max=items.length;progress.value=0;
+  feedback.textContent='正在讀取圖表資料…';progress.hidden=false;progress.max=items.length+1;progress.value=0;
   try{
     const data=[],ds=prevDataset,run=$('run').value;
     const library=loadLibrary();
+    const referenceData=await referenceLines(ds,refs,keys,run);
+    if(rev!==state.revision)return;
+    progress.value++;
     for(let i=0;i<styles.length;i+=6){
       await Promise.all(styles.slice(i,i+6).map(async (item,j)=>{
         const e=item.e;
@@ -218,17 +223,18 @@ async function redraw(){
     await library;
     if(rev!==state.revision)return;
     const shown=data.filter(Boolean);
-    if(!shown.length)throw Error(cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。');
+    if(!shown.length&&!referenceData.lines.length&&!ideal)throw Error(referenceData.warnings.join('。')||(cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。'));
     const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent),font:{size:16},x:.5},
       margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
       showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
-    const caption=cv?convergence(shown,traces,layout):fronts(shown,keys,traces,layout);
+    const caption=cv?convergence(shown,traces,layout):fronts(shown,keys,traces,layout,referenceData.lines);
     if(traces[0].type==='scatter')layout.dragmode='pan';
     if(layout.height)chart.style.height=layout.height+'px';
     feedback.textContent='正在繪圖…';
     await Plotly.newPlot(chart,traces,layout,{responsive:true,displaylogo:false,scrollZoom:true,modeBarButtonsToRemove:['toImage']});
     if(rev!==state.revision)return;
     feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體缺少選定的 run 或歷程，已略過。';
+    if(referenceData.warnings.length)feedback.textContent+=referenceData.warnings.join('。');
     $('caption').textContent=caption;$('download').disabled=false;
   }catch(e){if(rev===state.revision)feedback.textContent=e.message}
   finally{if(rev===state.revision)progress.hidden=true}

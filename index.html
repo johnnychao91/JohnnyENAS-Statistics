@@ -4,9 +4,10 @@
 <meta name="robots" content="noindex,nofollow">
 <title>JohnnyENAS 實驗統計</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./correlation.css">
+<link rel="stylesheet" href="./style.css?v=refs-1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js" defer></script>
-<script src="./app.js" defer></script><script src="./plots.js" defer></script><script src="./graphs.js?v=pan-wheel-1" defer></script>
+<script src="./app.js" defer></script><script src="./references.js?v=1" defer></script>
+<script src="./plots.js?v=refs-1" defer></script><script src="./graphs.js?v=refs-1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -82,11 +83,12 @@
 </main>
 <main id="charts" hidden>
 <section class="row topbar">
-  <button id="toggle" aria-expanded="true" aria-controls="drawer">實驗清單</button>
+  <button id="toggle" aria-expanded="true" aria-controls="sidebar">實驗清單</button>
   <label class="inline">資料集<select id="dataset"><option>NAS101</option><option>NAS201-C10</option><option>NAS201-C100</option><option>NAS201-IN16</option></select></label>
   <span id="counter"></span><button id="redraw">重新繪製</button>
 </section>
 <div id="workspace">
+<aside id="sidebar">
 <section id="drawer">
   <div class="section-head"><h2>實驗清單</h2><button id="collapse" aria-label="收合實驗清單">收合</button></div>
   <label>研究群組<select id="group"></select></label>
@@ -98,6 +100,19 @@
   <div class="row slim"><button id="selectAll">選取篩選結果</button><button id="clear">清空</button><button id="selectedOnly" aria-pressed="false">只看已選</button></div>
   <div id="variants"></div>
 </section>
+<section id="referencePanel" hidden>
+  <details open>
+    <summary>理想與參考 front <span id="refCount"></span></summary>
+    <label class="inline" id="refIdeal"><input type="checkbox" id="refIdealBox" checked>驗證理想 front（目前座標）</label>
+    <div class="row slim">
+      <label>Archive batch<select id="refBatch"><option>2</option></select></label>
+      <button id="refreshRefs">更新參考清單</button><button id="clearRefs">清除參考</button>
+    </div>
+    <small id="refNote" role="status"></small>
+    <div id="refOptions"></div>
+  </details>
+</section>
+</aside>
 <section id="view">
   <div class="section-head"><h1 id="title"></h1><div class="row">
     <select id="format" aria-label="圖片格式"><option>PNG</option><option>JPG</option><option>SVG</option></select><button id="download">下載圖片</button><button id="full">全螢幕</button></div></div>

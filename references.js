@@ -1,0 +1,118 @@
+'use strict';
+// Reference snapshots are independent of experiment filters, and keep the local viewer's Run # positions.
+const referencePicks=new Map();
+let refEntries=[],refRevision=0;
+function referenceName(r) {
+  if(r.projection!==null)return '驗證理想 · '+valButtons[r.projection].textContent;
+  return ['FLOPs',...r.metrics.map(m=>'−'+m)].join(' vs ');
+}
+function activeReferences() {
+  return activePage==='convergence'||$('front').value!=='archive'?[]:refEntries.filter(r=>r.selected);
+}
+function refreshReferenceCount() {
+  const n=refEntries.filter(r=>r.selected).length;
+  $('refCount').textContent=n?'· 已選 '+n:'';
+  $('refNote').textContent=$('front').value==='last_gen'?'參考資料只套用於菁英 archive。':
+    '依 Run 位置對應 seed，缺少快取不補算。';
+}
+function renderReferences(entries) {
+  const batch=Number($('refBatch').value),ds=$('dataset').value;
+  const scope=[ds,activePage,batch].join('/');
+  if(!referencePicks.has(scope))referencePicks.set(scope,new Set());
+  const picks=referencePicks.get(scope);
+  refEntries=entries.filter(r=>r.space===activePage&&r.batch===batch);
+  const groups=new Map();
+  $('refOptions').replaceChildren();
+  for(const r of refEntries) {
+    const group=r.projection!==null?'驗證理想 front → 搜尋':
+      'arch_archive · obj'+(r.metrics.length+1)+' · batch '+batch;
+    if(!groups.has(group)) {
+      const details=el('details');
+      details.append(el('summary',group));groups.set(group,details);$('refOptions').append(details);
+    }
+    const row=el('label'),box=el('input'),n=r.counts.filter(Boolean).length;
+    box.type='checkbox';box.disabled=!n;
+    box.checked=r.selected=!!n&&picks.has(r.file);
+    row.title=n?'可用座標 '+r.axes.join('、'):'此快照未收錄對應資料';
+    row.append(box,referenceName(r),el('small',n?n+'/'+r.seeds.length+' seeds':'無快取'));
+    box.onchange=()=>{
+      r.selected=box.checked;
+      if(r.selected){
+        picks.add(r.file);
+        $('front').value='archive';
+        if(activePage==='search'&&r.metrics.length){
+          const axes=['flops',...r.metrics];
+          if($('dimension').value==='3'&&axes.length<3)$('dimension').value='2';
+          if($('dimension').value!=='parallel')state.refAxes=axes;
+        }
+      } else picks.delete(r.file);
+      redraw();
+    };
+    groups.get(group).append(row);
+  }
+  $('clearRefs').onclick=()=>{
+    picks.clear();
+    for(const r of refEntries)r.selected=false;
+    for(const c of $('refOptions').querySelectorAll('input'))c.checked=false;
+    redraw();
+  };
+  $('refBatch').onchange=()=>{renderReferences(entries);redraw()};
+  refreshReferenceCount();
+}
+async function loadReferences(ds,refresh=false) {
+  const revision=++refRevision,page=activePage,path='references/'+ds+'/index.bin';
+  refEntries=[];
+  $('refBatch').disabled=$('clearRefs').disabled=true;
+  $('refBatch').onchange=$('clearRefs').onclick=null;
+  $('referencePanel').hidden=page==='convergence';
+  $('refIdeal').hidden=page!=='validation';
+  $('refIdealBox').checked=$('ideal').checked;
+  $('refOptions').replaceChildren();$('refCount').textContent='';
+  if(page==='convergence')return;
+  $('refNote').textContent='正在讀取參考清單…';
+  try {
+    if(refresh)for(const key of files.keys())if(key.startsWith('references/'+ds+'/'))files.delete(key);
+    const entries=await readJSON(path);
+    if(revision!==refRevision||ds!==$('dataset').value||page!==activePage)return;
+    const batches=sorted(entries.filter(r=>r.space===page).map(r=>String(r.batch)));
+    options('refBatch',batches,$('refBatch').value);
+    $('refBatch').disabled=$('clearRefs').disabled=!batches.length;
+    renderReferences(entries);
+  } catch {
+    if(revision===refRevision)$('refNote').textContent='無法讀取參考快照，請更新參考清單。實驗資料仍可使用。';
+  }
+}
+$('refreshRefs').onclick=async()=>{
+  const ds=prevDataset,page=activePage;
+  await loadReferences(ds,true);
+  if(page===activePage&&ds===prevDataset&&ds===$('dataset').value)redraw();
+};
+$('refIdealBox').onchange=()=>{$('ideal').checked=$('refIdealBox').checked;redraw()};
+$('ideal').onchange=()=>{$('refIdealBox').checked=$('ideal').checked};
+
+async function referenceLines(ds,refs,keys,position) {
+  const lines=[],warnings=[];
+  for(const [i,r] of refs.entries()){
+    const name=referenceName(r);
+    if(!keys.every(k=>r.axes.includes(k))){warnings.push(name+' 缺少所選座標');continue}
+    let records;
+    try {records=await readJSON('references/'+ds+'/'+r.file+'.bin')}
+    catch {warnings.push(name+' 讀取失敗');continue}
+    let shown=0;
+    for(const row of records){
+      if(position!=='all'&&row.id!==Number(position))continue;
+      if(row.seed!==r.seeds[row.id]||!keys.every(k=>row.columns[k]))continue;
+      // Project the original front, without finding another Pareto set on the requested axes.
+      const pts=row.columns[keys[0]].map((_,n)=>keys.map(k=>row.columns[k][n])).filter(p=>p.every(Number.isFinite));
+      if(!pts.length)continue;
+      const mapped=r.space==='validation'||r.projection!==null||r.metrics.length>1;
+      if(!mapped)pts.sort((a,b)=>a[0]-b[0]);
+      lines.push({name:name+' · Archive '+r.batch+' · seed '+row.seed,color:['#522a88','#be492b','#365e62','#956116','#264a94'][i%5],
+        pts,seed:row.seed,reference:true,mapped});
+      shown++;
+    }
+    const missing=(position==='all'?r.seeds.length:1)-shown;
+    if(missing)warnings.push(name+' 有 '+missing+' 個 run 缺少參考點');
+  }
+  return {lines,warnings};
+}
