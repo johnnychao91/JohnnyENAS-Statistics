@@ -142,7 +142,8 @@ async function startPlot(prev){
   if(changed||prev!==activePage)$('run').dataset.preferred=cv?'all':'0';
   list();redraw();
 }
-// Axis order and the common set of metrics can change when adding a reference.
+// References can change the shared metrics, but their column order must not move the axes.
+const parallelOrder=['flops','synflow','logsynflow','jacov','naswot'];
 const axisModes=new Map();
 let fixedAxes=memory.get('fixedAxes',null);
 if(!Array.isArray(fixedAxes)||fixedAxes.length<2||new Set(fixedAxes).size!==fixedAxes.length||
@@ -188,7 +189,9 @@ function axisTitle(key,i,n){
   }
   return title;
 }
-function parallelKeys(series,keys){
+function parallelKeys(series,availableKeys){
+  const keys=parallelOrder.filter(k=>availableKeys.includes(k))
+    .concat(availableKeys.filter(k=>!parallelOrder.includes(k)));
   const common=keys.filter(k=>series.every(e=>e.axes.includes(k)));
   const axes=fixedAxes||common;
   state.firstAxes=keys.filter(k=>series[0].axes.includes(k));
