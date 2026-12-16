@@ -1,0 +1,188 @@
+'use strict';
+const palette=['#1077b4','#e06b28','#118964','#8b5bb5','#c34362','#928022','#297f95','#ba658b','#4657a2','#66842c'];
+const colors=memory.get('colors',{}), names=memory.get('names',{});
+const state={datasets:{},runs:{},dimension:0,revision:0,visible:[],filter:false};
+let plotReady,prevDataset;
+const valKeys=[['flops','test_error'],['n_params','test_error'],['n_params','flops'],['flops','n_params','test_error']];
+const labels={flops:'FLOPs',n_params:'Params (M)',test_error:'Test error (%)'};
+const valButtons=Array.from($('valAxes').children);
+function loadLibrary() {
+  if(!plotReady)plotReady=new Promise((ok,fail)=>{
+    const tag=el('script');tag.src='./plotly.min.js';tag.onload=ok;
+    tag.onerror=()=>{plotReady=null;fail(Error('圖表載入失敗，請重新繪製。'))};
+    document.head.append(tag);
+  });
+  return plotReady;
+}
+function options(id,vals,preferred,placeholder){
+  const s=$(id);
+  s.replaceChildren(...vals.map(x=>new Option(x||placeholder,x)));
+  if(vals.includes(preferred))s.value=preferred;
+}
+function sorted(a){return Array.from(new Set(a)).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}))}
+function titleOf(e){
+  const m=e.mss.some(Boolean), bp=e.bp.some(Boolean), g=$('group').value;
+  if(g.endsWith('_BP'))return 'BP區間 '+e.bp.join(' → ');
+  if(g.endsWith('_MSS'))return 'MSS區間 '+e.mss.join(' → ')+(e.limit?'':' · 無限制');
+  return e.algorithm+(bp?' · BP '+e.bp.join(' → '):m?' · MSS '+e.mss.join(' → '):'');
+}
+function details(e){
+  return [e.algorithm,e.mode,'pop '+e.pop,e.metrics.join(' / '),e.lw.length?'LW '+e.lw.join(' / '):'',e.lw.length?'elite '+e.elite+' · '+e.strategy:'',e.seeds.length+' runs × '+e.budget].filter(Boolean).join(' · ');
+}
+function selected(){return [...state.picks].map(k=>state.index.experiments.find(e=>e.id===k)).filter(Boolean)}
+function runSet(e){return state.runs[e.id]??=new Set(e.seeds.map((_,i)=>i))}
+function pick(e,on){
+  if(on){state.picks.add(e.id);if(!runSet(e).size)delete state.runs[e.id]}
+  else state.picks.delete(e.id);
+}
+function groupChanged(){
+  state.filter=false;
+  $('algorithm').value=$('mode').value=$('keyword').value='';
+  const g=$('group').value;
+  if(g){
+    state.picks.clear();
+    const group=state.index.experiments.filter(e=>e.groups.includes(g)).sort((a,b)=>titleOf(a).localeCompare(titleOf(b)));
+    for(const e of group)pick(e,true);
+  }
+  list(); redraw();
+}
+function list(){
+  const q=$('keyword').value.trim().toLowerCase();
+  state.visible=state.index.experiments.filter(e=>
+    (!state.filter||state.picks.has(e.id)) &&
+    (!$('group').value||e.groups.includes($('group').value))&&
+    (!$('algorithm').value||e.algorithm===$('algorithm').value)&&
+    (!$('mode').value||e.mode===$('mode').value)&&
+    (titleOf(e)+' '+details(e)+' '+e.id).toLowerCase().includes(q));
+  state.visible.sort((a,b)=>titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true}));
+  $('selectedOnly').setAttribute('aria-pressed',String(state.filter));
+  const panel=$('variants'),scroll=panel.scrollTop;
+  const rows=state.visible.map(e=>{
+    const row=el('div'),lbl=el('label'),box=el('input'),info=el('details'),desc=el('summary'),wrap=el('div');
+    row.className='variant';box.type='checkbox';box.className='pick';box.checked=state.picks.has(e.id);
+    const count=()=>{
+      box.indeterminate=box.checked && runSet(e).size<e.seeds.length;
+      desc.textContent=(box.checked?runSet(e).size:0)+' / '+e.seeds.length+' runs · 選擇 seed';
+    };
+    count();wrap.className='seeds';
+    function seeds(){
+      wrap.replaceChildren(...e.seeds.map((seed,i)=>{
+        const item=el('label'),c=el('input');c.type='checkbox';c.checked=box.checked&&runSet(e).has(i);
+        c.onchange=()=>{
+          if(!box.checked)runSet(e).clear();
+          if(c.checked)runSet(e).add(i);else runSet(e).delete(i);
+          box.checked=runSet(e).size>0;pick(e,box.checked);count();
+          $('run').value='all';redraw();
+        };
+        item.append(c,'#'+i+' · '+seed);return item;
+      }));
+    }
+    info.ontoggle=()=>{if(info.open)seeds()};
+    box.onchange=()=>{
+      delete state.runs[e.id];pick(e,box.checked);count();
+      if(state.filter)list();else if(info.open)seeds();
+      redraw();
+    };
+    lbl.append(box,names[e.id]||titleOf(e));info.append(desc,wrap);
+    row.append(lbl,el('small',details(e)+' · '+e.id.slice(0,5)),info);
+    if(activePage==='convergence'&&!e.curve)row.append(el('small','無可核對的 HV／IGD 歷程'));
+    return row;
+  });
+  panel.replaceChildren(...(rows.length?rows:[el('p','找不到符合條件的實驗。')]));panel.scrollTop=scroll;
+}
+function styleRows(items){
+  const counts=new Map();
+  for(const e of items)counts.set(titleOf(e),(counts.get(titleOf(e))||0)+1);
+  const result=items.map((e,i)=>{
+    const name=titleOf(e)+(counts.get(titleOf(e))>1?' · '+e.mode+' '+e.id.slice(0,5):'');
+    const color=colors[e.id]||palette[i%palette.length];
+    return {e,name:names[e.id]||name,color};
+  });
+  $('styleRows').replaceChildren(...result.map(({e,name,color})=>{
+    const row=el('label'),c=el('input'),n=el('input');
+    c.type='color';c.value=color;c.setAttribute('aria-label',name+' 顏色');
+    c.onchange=()=>{colors[e.id]=c.value;memory.set('colors',colors);redraw()};
+    n.value=name;n.maxLength=90;n.setAttribute('aria-label','圖例名稱');
+    n.onchange=()=>{names[e.id]=n.value.trim().replace(/[<>]/g,'');memory.set('names',names);list();redraw()};
+    row.append(c,n);return row;
+  }));
+  return result;
+}
+async function startPlot(prev){
+  const ds=$('dataset').value,request=++state.revision;
+  const cv=activePage==='convergence',val=activePage==='validation';
+  $('title').textContent=val?'驗證 Front':cv?'HV／IGD 收斂曲線':'搜尋 Front';
+  $('frontControls').hidden=$('only').hidden=cv;$('valAxes').hidden=$('ref').hidden=!val;
+  $('searchAxes').hidden=val||cv;$('sigma').hidden=$('order').hidden=!cv;
+  $('download').disabled=true;$('caption').textContent='';
+  $('workspace').inert=true;$('redraw').disabled=true;
+  $('feedback').textContent='載入 '+ds+' 實驗清單…';
+  let index;
+  try {index=await readJSON('plots/'+ds+'/index.bin')}
+  catch(e){$('feedback').textContent='讀取失敗，請重新載入。';throw e}
+  finally{if(request===state.revision){$('workspace').inert=false;$('redraw').disabled=false}}
+  if(request!==state.revision||activePage==='correlation')return;
+  state.index=index;
+  const changed=prevDataset!==ds;prevDataset=ds;
+  if(changed){
+    const items=index.experiments,groups=sorted(items.flatMap(e=>e.groups));
+    options('group',['',...groups],state.datasets[ds]?.group??groups[0],'所有實驗');
+    options('mode',['',...sorted(items.map(e=>e.mode))],'','所有版本');
+    options('algorithm',['',...sorted(items.map(e=>e.algorithm))],'','所有演算法');
+    $('keyword').value='';state.filter=false;
+    const initial=items.filter(e=>e.groups.includes($('group').value));
+    const defaults=initial.length?initial:items.slice(0,4);
+    state.picks=state.datasets[ds]?.picks??new Set(defaults.sort((a,b)=>titleOf(a).localeCompare(titleOf(b))).map(e=>e.id));
+    state.datasets[ds]={picks:state.picks,group:$('group').value};
+  }
+  if(changed||prev!==activePage)$('run').dataset.preferred=cv?'all':'0';
+  list();redraw();
+}
+function setup(items){
+  const max=Math.max(1,...items.map(e=>e.seeds.length)),run=$('run');
+  const pref=run.dataset.preferred||run.value;delete run.dataset.preferred;
+  run.replaceChildren(new Option('全部 runs','all'),...Array.from({length:max},(_,i)=>new Option('Run #'+i,i)));
+  run.value=pref==='all'||Number(pref)<max?pref:'0';
+  $('counter').textContent='已選 '+items.length+' / '+state.index.experiments.length+' 個變體';
+  $('front').options[1].disabled=!items.some(e=>e.last);
+  if($('front').options[1].disabled)$('front').value='archive';
+  valButtons.forEach((b,i)=>b.classList.toggle('active',state.dimension===i));
+  if(activePage!=='search')return;
+  const keys=Array.from(new Set(items.flatMap(e=>['flops',...e.metrics,...e.axes].filter(k=>e.axes.includes(k)))));
+  const dim=$('dimension').value;
+  $('norm').hidden=dim!=='parallel';
+  for(const [i,id] of ['x','y','z'].entries()){
+    const s=$(id);s.parentElement.hidden=dim==='parallel'||i>=Number(dim);
+    const prev=keys.includes(s.value)?s.value:keys[i];options(id,keys,prev);
+  }
+  if($('x').value===$('y').value&&keys.length>1)$('y').value=keys.find(k=>k!==$('x').value);
+  if(dim==='parallel')return keys.filter(k=>items.every(e=>e.axes.includes(k)));
+  return ['x','y','z'].slice(0,Number(dim)).map(id=>$(id).value);
+}
+function resize(){
+  if(window.Plotly&&$('chart').data&&!$('charts').hidden)Plotly.Plots.resize($('chart'));
+}
+$('dataset').onchange=()=>startPlot(activePage).catch(e=>message(e.message));
+$('group').onchange=()=>{state.datasets[prevDataset].group=$('group').value;groupChanged()};
+$('keyword').oninput=$('algorithm').onchange=$('mode').onchange=list;
+$('clear').onclick=()=>{state.picks.clear();state.filter=false;list();redraw()};
+$('selectedOnly').onclick=()=>{state.filter=!state.filter;list()};
+$('selectAll').onclick=()=>{for(const e of state.visible)pick(e,true);list();redraw()};
+function drawer(closed){
+  $('workspace').classList.toggle('closed',closed);
+  $('toggle').setAttribute('aria-expanded',String(!closed));resize();
+}
+$('toggle').onclick=()=>drawer(!$('workspace').classList.contains('closed'));
+$('collapse').onclick=()=>drawer(true);
+if(innerWidth<961)drawer(true);
+$('reset').onclick=()=>{for(const e of selected()){delete colors[e.id];delete names[e.id]}memory.set('colors',colors);memory.set('names',names);list();redraw()};
+$('controls').onchange=$('frontControls').onchange=$('redraw').onclick=()=>redraw();
+valButtons.forEach((b,i)=>b.onclick=()=>{state.dimension=i;redraw()});
+document.addEventListener('fullscreenchange',resize);
+$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('view').requestFullscreen();
+$('download').onclick=async()=>{
+  const file=[$('group').value||'JohnnyENAS',prevDataset,activePage,activePage==='validation'?state.dimension:'', 'run'+$('run').value].filter(x=>x!=='').join('_');
+  const format=$('format').value.toLowerCase();
+  try {await Plotly.downloadImage($('chart'),{filename:file,format:format==='jpg'?'jpeg':format,scale:2})}
+  catch{message('圖片匯出失敗，請重新繪製後再試。')}
+};

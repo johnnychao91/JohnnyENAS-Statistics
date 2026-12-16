@@ -1,0 +1,162 @@
+'use strict';
+const finite=Number.isFinite;
+function mean(xs) {return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null}
+function statistics(curves,j){
+  const grid=[...new Set(curves.flatMap(c=>c[0]))].sort((a,b)=>a-b);
+  const pos=curves.map(()=>0),avg=[],upper=[],lower=[];
+  for(const x of grid){
+    const values=[];
+    curves.forEach((c,i)=>{
+      const xs=c[0];if(x<xs[0]||x>xs.at(-1))return;
+      while(xs[pos[i]+1]<=x)pos[i]++;
+      if(finite(c[j][pos[i]]))values.push(c[j][pos[i]]);
+    });
+    const m=mean(values),std=Math.sqrt(mean(values.map(v=>(v-m)**2)));
+    avg.push(m);upper.push(m==null?null:m+std);lower.push(m==null?null:m-std);
+  }
+  return {grid,avg,upper,lower,score:mean(curves.map(c=>c[j].filter(finite).at(-1)).filter(finite))};
+}
+function convergence(data,traces,layout){
+  const mobile=$('chart').clientWidth<760;
+  const domains=mobile?[[0,1],[0,1]]:[[0,.44],[.56,1]];
+  const ydomains=mobile?[[.59,1],[0,.41]]:[[0,1],[0,1]];
+  if(mobile)layout.height=830;
+  layout.showlegend=false;
+  layout.annotations=[];
+  for(const [i,metric] of ['HV','IGD'].entries()){
+    const suffix=i?'2':'',xaxis='x'+suffix,yaxis='y'+suffix;
+    layout['xaxis'+suffix]={...axis('#Evals'),domain:domains[i],anchor:yaxis};
+    layout['yaxis'+suffix]={...axis(metric),domain:ydomains[i],anchor:xaxis,tickformat:'.5~f'};
+    const series=data.map(d=>({...d,...statistics(d.runs.map(r=>r.curve),i+1)}));
+    if($('sort').value==='rank')series.sort((a,b)=>i?a.score-b.score:b.score-a.score);
+    if($('sort').value==='name')series.sort((a,b)=>a.name.localeCompare(b.name));
+    const legend='legend'+suffix;
+    layout[legend]={x:domains[i][1],y:i?ydomains[i][1]:ydomains[i][0],xanchor:'right',yanchor:i?'top':'bottom',maxheight:.42,font:{size:11},bgcolor:'rgba(255,255,255,.76)'};
+    layout.showlegend=$('legend').checked;
+    for(const s of series){
+      const common={xaxis,yaxis,x:s.grid,legendgroup:metric+s.e.id,legend,name:s.name,type:'scatter'};
+      if($('band').checked&&s.grid.length>1&&s.runs.length>1){
+        const shade={...common,hoverinfo:'skip',mode:'lines',line:{width:0},showlegend:false};
+        traces.push({...shade,y:s.upper},{...shade,y:s.lower,fill:'tonexty',fillcolor:'rgba('+s.color.slice(1).match(/../g).map(x=>parseInt(x,16)).join(',')+',0.12)'});
+      }
+      traces.push({...common,y:s.avg,mode:s.grid.length>1?'lines':'markers',line:{color:s.color,width:2},marker:{size:8,color:s.color},
+        hovertemplate:'#Evals %{x}<br>'+metric+' %{y:.6f}<extra>'+s.name+'</extra>'});
+    }
+  }
+  return data.reduce((a,s)=>a+s.runs.length,0)+' runs · '+($('band').checked?'平均值 ± 1 個標準差':'平均值')+
+    (data.some(s=>s.runs.some(r=>r.curve[0].length===1))?' · 僅保存最後一次評估的結果以單點顯示':'');
+}
+function axis(text){return {title:{text},automargin:true,gridcolor:'#e5ecea',zeroline:false,ticks:'outside',tickcolor:'#9cb4ab'}}
+function project(s,keys,val,filter,last){
+  const table=val?s.validation:s.search;
+  if(keys.some(k=>!table[k]))return [];
+  const rows=table[keys[0]].map((_,i)=>last&&s.ranks&&s.ranks[i]!==0?null:keys.map(k=>table[k][i]))
+    .filter(p=>p&&p.every(finite));
+  const compare=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]-b[i];return 0};
+  rows.sort(compare);
+  const out=[];
+  for(const [i,p] of rows.entries()){
+    if(i&&!compare(rows[i-1],p))continue;
+    if(filter||last){
+      if(keys.length===2){if(out.length&&p[1]>=out.at(-1)[1])continue}
+      else if(out.some(a=>p.every((v,j)=>v>=a[j])))continue;
+    }
+    out.push(p);
+  }
+  return out;
+}
+function normalized(a){
+  const mode=$('scale').value;
+  if(mode==='rank'){
+    const b=a.slice().sort((u,v)=>u-v),map=new Map();
+    for(let i=0,j;i<b.length;i=j){j=i+1;while(j<b.length&&b[j]===b[i])j++;map.set(b[i],(i+j-1)/2/Math.max(1,a.length-1))}
+    return a.map(x=>map.get(x));
+  }
+  const vs=mode==='log'?a.map(x=>Math.sign(x)*Math.log1p(Math.abs(x))):a;
+  let low=Infinity,high=-Infinity;
+  for(const v of vs){low=Math.min(low,v);high=Math.max(high,v)}
+  return vs.map(v=>high===low?.5:(v-low)/(high-low));
+}
+function parallel(lines,keys,traces,layout) {
+  const all=lines.flatMap(l=>l.pts);
+  const dimensions=keys.map((k,i)=>({label:pretty(k),values:normalized(all.map(p=>p[i])),range:[0,1]}));
+  const colorscale=lines.flatMap((l,i)=>[[i/lines.length,l.color],[(i+1)/lines.length,l.color]]);
+  traces.push({type:'parcoords',dimensions,line:{color:lines.flatMap((l,i)=>l.pts.map(()=>i+.5)),cmin:0,cmax:lines.length,colorscale,showscale:false}});
+  layout.title=undefined;layout.margin={l:56,r:56,t:62,b:82};
+  if($('legend').checked)layout.annotations=lines.slice(0,8).map((l,i)=>({xref:'paper',yref:'paper',x:(i%4+.5)/4,y:-.08-.065*Math.floor(i/4),
+    text:'● '+l.name,showarrow:false,font:{size:11,color:l.color}}));
+}
+function pretty(k){return labels[k]|| (k.startsWith('F[')||k==='rev-jacov'?k:'−'+k)}
+function fronts(data,keys,traces,layout){
+  const val=activePage==='validation',last=$('front').value==='last_gen',only=$('pareto').checked;
+  const par=!val&&$('dimension').value==='parallel',space=keys.length===3&&!par;
+  const lines=[];
+  if(val&&$('ideal').checked&&state.index.ideal[state.dimension]?.length)
+    lines.push({name:prevDataset+' ideal',color:'#233332',pts:state.index.ideal[state.dimension].slice().sort((a,b)=>a[0]-b[0]),reference:true});
+  let skipped=0,total=0;
+  for(const d of data)for(const r of d.runs){
+    const snapshot=r[$('front').value],pts=snapshot&&project(snapshot,keys,val,only,last);
+    if(!pts?.length){skipped++;continue}
+    total+=pts.length;
+    lines.push({name:d.name+($('run').value==='all'?' · #'+r.id:''),color:d.color,pts,seed:r.seed});
+  }
+  if(!total)throw Error('沒有符合這組座標的實驗資料，請更換指標或實驗。');
+  if(par)parallel(lines,keys,traces,layout);
+  else{
+    const [xaxis,yaxis,zaxis]=keys.map(k=>axis(pretty(k)));
+    if(space)layout.scene={xaxis,yaxis,zaxis};
+    else Object.assign(layout,{xaxis,yaxis});
+    for(const l of lines){
+      const three=space?{z:l.pts.map(p=>p[2])}:{};
+      const connect=!space&&(l.reference||only||last);
+      traces.push({type:space?'scatter3d':'scatter',x:l.pts.map(p=>p[0]),y:l.pts.map(p=>p[1]),...three,
+        mode:connect?'lines+markers':'markers',name:l.name,marker:{size:space?4:7,color:l.color,symbol:l.reference?'diamond':'circle',opacity:.88},
+        line:{color:l.color,dash:l.reference?'dash':'solid',width:l.reference?2:1.4},
+        hovertemplate:keys.map((k,i)=>pretty(k)+' %{'+['x','y','z'][i]+':.6g}').join('<br>')+(l.reference?'':'<br>seed '+l.seed)+'<extra>'+l.name+'</extra>'});
+    }
+  }
+  return total.toLocaleString()+' 個實驗點 · 各座標皆取最小值'+(par?' · 平行座標已正規化':'')+(skipped?' · '+skipped+' 個 run 缺少所選座標':'');
+}
+async function redraw(){
+  const rev=++state.revision, cv=activePage==='convergence',items=selected();
+  const search=setup(items),styles=styleRows(items);
+  const keys=activePage==='validation'?valKeys[state.dimension]:search;
+  const progress=$('progress'),feedback=$('feedback'),chart=$('chart');
+  $('download').disabled=true;progress.hidden=true;$('caption').textContent='';
+  if(window.Plotly&&chart.data)Plotly.purge(chart);
+  chart.style.height='';
+  if(!items.length){feedback.textContent='請在實驗清單勾選要比較的變體。';return}
+  if(!cv&&(keys.length<2||keys.some(k=>!k)||new Set(keys).size!==keys.length)){
+    feedback.textContent='請選擇不同的座標，或改選有共同指標的實驗。';return;
+  }
+  feedback.textContent='正在讀取實驗資料…';progress.hidden=false;progress.max=items.length;progress.value=0;
+  try{
+    const data=[],ds=prevDataset,run=$('run').value;
+    const library=loadLibrary();
+    for(let i=0;i<styles.length;i+=6){
+      await Promise.all(styles.slice(i,i+6).map(async (item,j)=>{
+        const e=item.e;
+        const records=await readJSON('plots/'+ds+'/'+e.id+'.bin');
+        const runs=records.filter((r,pos)=>runSet(e).has(pos)&&(run==='all'||pos===Number(run))&&(!cv||r.curve));
+        if(runs.length)data[i+j]={...item,runs};
+        if(rev===state.revision)progress.value++;
+      }));
+      if(rev!==state.revision)return;
+    }
+    await library;
+    if(rev!==state.revision)return;
+    const shown=data.filter(Boolean);
+    if(!shown.length)throw Error(cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。');
+    const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent),font:{size:16},x:.5},
+      margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
+      showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
+    const caption=cv?convergence(shown,traces,layout):fronts(shown,keys,traces,layout);
+    if(layout.height)chart.style.height=layout.height+'px';
+    feedback.textContent='正在繪圖…';
+    await Plotly.newPlot(chart,traces,layout,{responsive:true,displaylogo:false,scrollZoom:false,modeBarButtonsToRemove:['toImage']});
+    if(rev!==state.revision)return;
+    feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體缺少選定的 run 或歷程，已略過。';
+    $('caption').textContent=caption;$('download').disabled=false;
+  }catch(e){if(rev===state.revision)feedback.textContent=e.message}
+  finally{if(rev===state.revision)progress.hidden=true}
+}

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>JohnnyENAS 實驗統計</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./correlation.css">
+<script src="./vault.js" defer></script><script src="./correlation.js" defer></script>
+<script src="./app.js" defer></script><script src="./plots.js" defer></script><script src="./graphs.js" defer></script>
+</head><body>
+<div id="gate">
+  <form id="entry">
+    <svg width="68" height="42" viewBox="0 0 68 42" aria-hidden="true">
+      <path d="M6 5v31h56" fill="none" stroke="#b4d1c7" stroke-width="2"/>
+      <path d="M14 9L23 23L38 27L57 29" fill="none" stroke="#087565" stroke-width="2"/>
+      <g fill="#087565"><circle cx="14" cy="9" r="3.5"/><circle cx="23" cy="23" r="3.5"/><circle cx="38" cy="27" r="3.5"/><circle cx="57" cy="29" r="3.5"/></g>
+      <g fill="#90c3b4"><circle cx="32" cy="12" r="2.5"/><circle cx="43" cy="18" r="2.5"/><circle cx="55" cy="11" r="2.5"/></g>
+    </svg>
+    <h1>JohnnyENAS <span>實驗統計</span></h1>
+    <label>展示密碼<input type="password" id="code" inputmode="numeric" required autofocus autocomplete="current-password" placeholder="請輸入密碼"></label>
+    <button class="primary" id="unlock">進入展示</button>
+    <div role="alert" id="notice"></div>
+  </form>
+</div>
+<div id="site" hidden>
+<header><strong>JohnnyENAS <span>實驗統計</span></strong><nav aria-label="工作區">
+<a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#correlation">指標相關係數</a>
+</nav><button id="lock">鎖定</button></header>
+<main id="correlation" hidden>
+  <section>
+    <div class="section-head">
+      <h1>指標相關係數</h1>
+      <div class="row"><button id="corrPng" disabled>下載矩陣 PNG</button><button id="corrCsv" disabled>匯出數值 CSV</button></div>
+    </div>
+    <form id="corrForm">
+      <label>資料集<select id="corrDataset">
+        <option>NAS101</option><option>NAS201-C10</option><option>NAS201-C100</option><option>NAS201-IN16</option>
+      </select></label>
+      <label>批次設定來源<select id="corrSource">
+        <option value="archive">可選指標用 Archive 2</option>
+        <option value="fixed">依新版來源</option>
+        <option value="file">可選指標用讀檔</option>
+        <option value="both">同時比較兩種來源</option>
+        <option value="custom" disabled>逐項自訂</option>
+      </select></label>
+      <label>每個 run 取前幾筆<input type="number" id="corrSamples" required value="5000" min="3" max="5000"></label>
+      <label>Run 數<input type="number" id="corrRuns" required value="3" min="1" max="31"></label>
+      <details id="corrPicker">
+        <summary>比較指標與來源 <span id="corrSelected"></span></summary>
+        <div class="row">
+          <button type="button" id="corrAll">全選</button>
+          <button type="button" id="corrNone">清除勾選</button>
+          <button type="button" id="corrDefault">預設 14 項</button>
+          <small>同一指標可同時勾選 Archive 2 和讀檔，各占一欄。只有一種來源的指標會標示「僅」。</small>
+        </div>
+        <div id="corrChoices"></div>
+      </details>
+      <button type="submit" class="primary" id="corrCalculate">更新矩陣</button>
+      <div id="corrSummary" role="status" aria-live="polite"></div>
+    </form>
+    <progress hidden id="corrProgress" aria-label="正在計算相關係數"></progress>
+    <div id="corrMeta" hidden>
+      <div id="corrMissing"></div>
+      <details><summary>取樣、計算方式與來源檔案</summary>
+        <p>依 run 編號取前幾個 run，各自保留原始評估順序與重複架構。每對指標在各 run 內計算 Kendall τ-b 與 Spearman ρ，再等權平均。</p>
+        <p>依搜尋時的最小化方向比較。測試錯誤率與 FLOPs 保持原方向，代理指標取負值，rev-jacov 依自己選定的來源反轉 Jacov。每對排除非有限值，有效筆數不足 3 或數值固定的 run 不納入平均。</p>
+        <p>Archive 2 取自隨機搜尋已保存的分數。讀檔使用同一批架構的查表結果。展示版僅使用已儲存的排序資料。游標停在數值上可查看有效樣本數。</p>
+        <pre id="corrFiles"></pre>
+      </details>
+    </div>
+  </section>
+  <section id="corrPairs" hidden>
+    <h2>同指標對照 · Archive 2 與讀檔</h2>
+    <div class="corr-scroll">
+      <table aria-label="同一指標兩種來源的相關係數">
+        <thead><tr><th>指標</th><th>Kendall τ-b</th><th>Spearman ρ</th><th>有效 runs</th></tr></thead>
+        <tbody id="corrPairRows"></tbody>
+      </table>
+    </div>
+  </section>
+  <div id="corrMatrices"></div>
+</main>
+<main id="charts" hidden>
+<section class="row topbar">
+  <button id="toggle" aria-expanded="true" aria-controls="drawer">實驗清單</button>
+  <label class="inline">資料集<select id="dataset"><option>NAS101</option><option>NAS201-C10</option><option>NAS201-C100</option><option>NAS201-IN16</option></select></label>
+  <span id="counter"></span><button id="redraw">重新繪製</button>
+</section>
+<div id="workspace">
+<section id="drawer">
+  <div class="section-head"><h2>實驗清單</h2><button id="collapse" aria-label="收合實驗清單">收合</button></div>
+  <label>研究群組<select id="group"></select></label>
+  <div class="filters">
+    <label>演算法<select id="algorithm"></select></label>
+    <label>版本<select id="mode"></select></label>
+  </div>
+  <input type="search" id="keyword" aria-label="篩選實驗" placeholder="搜尋變體、指標或區間">
+  <div class="row slim"><button id="selectAll">選取篩選結果</button><button id="clear">清空</button><button id="selectedOnly" aria-pressed="false">只看已選</button></div>
+  <div id="variants"></div>
+</section>
+<section id="view">
+  <div class="section-head"><h1 id="title"></h1><div class="row">
+    <select id="format" aria-label="圖片格式"><option>PNG</option><option>JPG</option><option>SVG</option></select><button id="download">下載圖片</button><button id="full">全螢幕</button></div></div>
+  <div id="controls" class="row">
+    <label class="inline">Run（清單位置）<select id="run"></select></label>
+    <label class="inline" id="only"><input id="pareto" type="checkbox" checked>僅畫本座標 Pareto front</label>
+    <label class="inline" id="ref"><input id="ideal" type="checkbox" checked>理想 Front</label>
+    <label class="inline" id="sigma"><input id="band" type="checkbox" checked>平均值 ± 1 個標準差</label>
+    <label class="inline"><input id="legend" type="checkbox" checked>顯示圖例</label>
+    <label id="order" class="inline">圖例排序<select id="sort"><option value="rank">依最終分數</option><option value="name">依名稱</option><option value="none">依勾選順序</option></select></label>
+  </div>
+  <div class="row" id="frontControls">
+    <select id="front" aria-label="Front 來源"><option value="archive">菁英 archive</option><option value="last_gen">Last gen 的 1st front</option></select>
+    <div id="valAxes" class="row"><button>Error vs FLOPs</button><button>Error vs Params</button><button>FLOPs vs Params</button><button>Error vs FLOPs vs Params</button></div>
+    <div id="searchAxes" class="row">
+      <select id="dimension" aria-label="座標模式"><option value="2">2D</option><option value="3">3D</option><option value="parallel">平行座標</option></select>
+      <label class="inline">X<select id="x"></select></label><label class="inline">Y<select id="y"></select></label><label class="inline">Z<select id="z"></select></label>
+      <label id="norm" class="inline">正規化<select id="scale"><option value="linear">線性</option><option value="rank">百分位排名</option><option value="log">對稱對數</option></select></label>
+    </div>
+  </div>
+  <details id="styles"><summary>圖例與顏色設定</summary><div id="styleRows"></div><button id="reset">恢復自動配色與名稱</button></details>
+  <progress id="progress" hidden></progress><div id="feedback" role="status"></div>
+  <div id="chart"></div><div id="caption"></div>
+</section>
+</div></main>
+<div id="toast" role="alert" hidden></div>
+</div></body></html>
