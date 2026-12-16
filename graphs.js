@@ -117,7 +117,79 @@ function fronts(data,keys,traces,layout){
   }
   return total.toLocaleString()+' 個實驗點 · 各座標皆取最小值'+(par?' · 平行座標已正規化':'')+(skipped?' · '+skipped+' 個 run 缺少所選座標':'');
 }
+// Plotly covers the SVG with a document-wide drag layer while panning. Handle
+// mouse pans on the plot area so wheel and movement share the same live ranges.
+function enablePanZoom(chart) {
+  let drag=null, frame=0;
+  function axes(event) {
+    const layout=chart._fullLayout;
+    if(layout?.dragmode!=='pan'||!event.target.matches('.nsewdrag'))return;
+    const panel=event.target.parentElement.getAttribute('class')?.match(/^x(\d*)y(\d*)$/);
+    if(panel)return ['xaxis'+panel[1],'yaxis'+panel[2]];
+  }
+  function render(){
+    frame=0;
+    if(!drag||!chart.data)return;
+    const [x,y]=drag.axes;
+    Plotly.relayout(chart,{[x+'.range']:drag.x.slice(),[y+'.range']:drag.y.slice()});
+  }
+  function schedule(){
+    if(!frame)frame=requestAnimationFrame(render);
+  }
+  function finish(){
+    if(!drag)return;
+    if(frame){cancelAnimationFrame(frame);render()}
+    drag.events.abort();
+    drag=null;
+  }
+  function move(event){
+    if(!(event.buttons&1)){finish();return}
+    const d=drag,dx=event.clientX-d.left,dy=event.clientY-d.top;
+    if(!dx&&!dy)return;
+    d.x=d.x.map(v=>v-dx*(d.x[1]-d.x[0])/d.rect.width);
+    d.y=d.y.map(v=>v+dy*(d.y[1]-d.y[0])/d.rect.height);
+    d.left=event.clientX;d.top=event.clientY;
+    schedule();
+  }
+  function wheel(event){
+    if(!event.deltaY||event.ctrlKey||event.metaKey)return;
+    event.preventDefault();event.stopPropagation();
+    const d=drag,r=d.rect;
+    const steps=event.deltaMode?Math.sign(event.deltaY):Math.max(-1,Math.min(1,event.deltaY/100));
+    const factor=1.2**steps;
+    function zoom(range,fraction){
+      const center=range[0]+(range[1]-range[0])*Math.min(1,Math.max(0,fraction));
+      const next=range.map(v=>center+(v-center)*factor);
+      return next.every(Number.isFinite)&&next[0]!==next[1]?next:range;
+    }
+    d.x=zoom(d.x,(event.clientX-r.left)/r.width);
+    d.y=zoom(d.y,(r.bottom-event.clientY)/r.height);
+    schedule();
+  }
+  chart.addEventListener('mousedown',event=>{
+    if(event.button!==0||event.shiftKey||event.ctrlKey||event.altKey||event.metaKey)return;
+    const ids=axes(event);
+    if(!ids)return;
+    event.preventDefault();event.stopPropagation();
+    finish();
+    const [x,y]=ids.map(id=>chart._fullLayout[id].range.slice());
+    drag={axes:ids,x,y,rect:event.target.getBoundingClientRect(),left:event.clientX,top:event.clientY,events:new AbortController()};
+    const opts={signal:drag.events.signal,capture:true};
+    window.addEventListener('mousemove',move,opts);
+    window.addEventListener('wheel',wheel,{...opts,passive:false});
+    for(const type of ['mouseup','blur','pointercancel','hashchange','resize'])
+      window.addEventListener(type,finish,opts);
+  },true);
+  chart.addEventListener('dblclick',event=>{
+    const ids=axes(event);
+    if(ids)Plotly.relayout(chart,{[ids[0]+'.autorange']:true,[ids[1]+'.autorange']:true});
+  });
+  return finish;
+}
+let finishPan;
 async function redraw(){
+  finishPan??=enablePanZoom($('chart'));
+  finishPan();
   const rev=++state.revision, cv=activePage==='convergence',items=selected();
   const search=setup(items),styles=styleRows(items);
   const keys=activePage==='validation'?valKeys[state.dimension]:search;
@@ -151,9 +223,10 @@ async function redraw(){
       margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
       showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
     const caption=cv?convergence(shown,traces,layout):fronts(shown,keys,traces,layout);
+    if(traces[0].type==='scatter')layout.dragmode='pan';
     if(layout.height)chart.style.height=layout.height+'px';
     feedback.textContent='正在繪圖…';
-    await Plotly.newPlot(chart,traces,layout,{responsive:true,displaylogo:false,scrollZoom:false,modeBarButtonsToRemove:['toImage']});
+    await Plotly.newPlot(chart,traces,layout,{responsive:true,displaylogo:false,scrollZoom:true,modeBarButtonsToRemove:['toImage']});
     if(rev!==state.revision)return;
     feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體缺少選定的 run 或歷程，已略過。';
     $('caption').textContent=caption;$('download').disabled=false;
