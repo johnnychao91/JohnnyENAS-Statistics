@@ -62,7 +62,7 @@ pre{overflow:auto;font-size:12px}
 #controls,#frontControls,#styles{margin:12px 0}#controls{gap:12px}
 #searchAxes:has(#norm:not([hidden])){flex:1 1 100%;min-width:0}
 #axisScales{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}
-#axisHint,#extraAxes{flex-basis:100%;font-size:12px;color:#466e65}
+#axisHint,#moreAxes{flex-basis:100%;font-size:12px;color:#466e65}
 #axisScales>div{min-width:0}
 #axisScales .axisTitle,#axisScales label{display:flex;align-items:center;gap:4px}
 #axisScales .axisTitle{margin-bottom:4px}
@@ -70,6 +70,7 @@ pre{overflow:auto;font-size:12px}
 #axisScales label:has(input){cursor:pointer}
 #axisScales button{padding:1px 5px;font-size:13px}
 #extraAxes label{padding:3px 7px;border:1px solid var(--edge);border-radius:5px;cursor:pointer}
+#extraAxes label:has(:checked){background:#e0f5ec;border-color:#74c5a9}
 #axisScales select{font-size:13px;padding:6px}
 #axisScales .custom label{color:#075c4d;font-weight:600}
 #axisScales .custom select{border-color:#74c5a9;background:#edf8f4}

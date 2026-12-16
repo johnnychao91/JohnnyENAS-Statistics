@@ -129,6 +129,8 @@ async function startPlot(prev){
   state.index=index;
   const changed=prevDataset!==ds;prevDataset=ds;
   if(changed){
+    optionalAxes.clear();
+    $('moreAxes').open=false;
     const items=index.experiments,groups=sorted(items.flatMap(e=>e.groups));
     options('group',['',...groups],state.datasets[ds]?.group??groups[0],'所有實驗');
     options('mode',['',...sorted(items.map(e=>e.mode))],'','所有版本');
@@ -142,8 +144,9 @@ async function startPlot(prev){
   if(changed||prev!==activePage)$('run').dataset.preferred=cv?'all':'0';
   list();redraw();
 }
-// References can change the shared metrics, but their column order must not move the axes.
+// A reference can supply many more columns than an experiment. Only these are on by default.
 const parallelOrder=['flops','synflow','logsynflow','jacov','naswot'];
+const optionalAxes=new Set();
 const axisModes=new Map();
 let fixedAxes=memory.get('fixedAxes',null);
 if(!Array.isArray(fixedAxes)||fixedAxes.length<2||new Set(fixedAxes).size!==fixedAxes.length||
@@ -158,7 +161,14 @@ function axisOrder(){
 }
 $('pinAxes').onchange=()=>{
   const shown=axisOrder();
+  optionalAxes.clear();
   rememberAxes($('pinAxes').checked?(shown.length>=2?shown:state.firstAxes):null);
+};
+$('resetAxes').onclick=()=>{
+  optionalAxes.clear();
+  rememberAxes(null);
+  $('moreAxes').open=false;
+  redraw();
 };
 function axisTitle(key,i,n){
   const name=pretty(key),title=el('div'),label=el('label');
@@ -193,23 +203,29 @@ function parallelKeys(series,availableKeys){
   const keys=parallelOrder.filter(k=>availableKeys.includes(k))
     .concat(availableKeys.filter(k=>!parallelOrder.includes(k)));
   const common=keys.filter(k=>series.every(e=>e.axes.includes(k)));
-  const axes=fixedAxes||common;
-  state.firstAxes=keys.filter(k=>series[0].axes.includes(k));
+  const axes=fixedAxes||common.filter(k=>parallelOrder.includes(k)||optionalAxes.has(k));
+  state.firstAxes=parallelOrder.filter(k=>series[0]?.axes.includes(k));
   $('pinAxes').checked=!!fixedAxes;
-  $('pinAxes').disabled=!fixedAxes&&common.length<2&&state.firstAxes.length<2;
+  $('pinAxes').disabled=!fixedAxes&&axes.length<2&&state.firstAxes.length<2;
+  $('resetAxes').hidden=!fixedAxes&&!optionalAxes.size;
   $('axisHint').hidden=!fixedAxes;
-  const extra=$('extraAxes'),available=keys.filter(k=>!axes.includes(k));
-  extra.hidden=!fixedAxes||!available.length;
-  extra.replaceChildren();
-  if(!extra.hidden){
-    extra.append('加入指標');
-    for(const key of available){
-      const label=el('label'),box=el('input');
-      label.className='inline';box.type='checkbox';
-      box.onchange=()=>rememberAxes([...fixedAxes,key]);
-      label.append(box,pretty(key));extra.append(label);
-    }
-  }
+  // Automatic mode keeps all selected series drawable. Pinned axes can use any available column.
+  const available=fixedAxes?keys.filter(k=>!axes.includes(k)):common.filter(k=>!parallelOrder.includes(k));
+  $('moreAxes').hidden=!available.length;
+  $('extraCount').textContent=fixedAxes?'· 可加入 '+available.length+' 項':
+    axes.length<2?'· 繪圖至少需要兩個指標':'· 已選 '+available.filter(k=>optionalAxes.has(k)).length+' / '+available.length;
+  $('extraAxes').replaceChildren(...available.map(key=>{
+    const label=el('label'),box=el('input');
+    label.className='inline';box.type='checkbox';box.value=key;
+    box.checked=optionalAxes.has(key);
+    box.onchange=()=>{
+      if(fixedAxes)rememberAxes([...fixedAxes,key]);
+      else if(box.checked)optionalAxes.add(key);
+      else optionalAxes.delete(key);
+    };
+    label.append(box,pretty(key));
+    return label;
+  }));
   showAxisScales(axes);
   return axes;
 }
@@ -270,7 +286,7 @@ function setup(items){
   const keys=Array.from(new Set(series.flatMap(e=>['flops',...e.metrics,...e.axes].filter(k=>e.axes.includes(k)))));
   const dim=$('dimension').value;
   $('norm').hidden=$('axisScales').hidden=dim!=='parallel';
-  $('axisHint').hidden=$('extraAxes').hidden=true;
+  $('axisHint').hidden=$('moreAxes').hidden=true;
   for(const [i,id] of ['x','y','z'].entries()){
     const s=$(id);s.parentElement.hidden=dim==='parallel'||i>=Number(dim);
     const prev=state.refAxes?.[i]??(keys.includes(s.value)?s.value:keys[i]);options(id,keys,prev);

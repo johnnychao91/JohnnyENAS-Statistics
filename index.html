@@ -4,10 +4,10 @@
 <meta name="robots" content="noindex,nofollow">
 <title>JohnnyENAS 實驗統計</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=axis-2"><link rel="stylesheet" href="./correlation.css">
+<link rel="stylesheet" href="./style.css?v=axis-4"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js" defer></script>
 <script src="./app.js" defer></script><script src="./references.js?v=legend-1" defer></script>
-<script src="./plots.js?v=axis-3" defer></script><script src="./graphs.js?v=legend-1" defer></script>
+<script src="./plots.js?v=axis-4" defer></script><script src="./graphs.js?v=legend-1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -134,10 +134,14 @@
         <label class="inline">預設正規化<select id="scale"><option value="linear">線性</option><option value="rank">百分位排名</option><option value="log">對稱對數</option></select></label>
         <button id="resetScales" disabled>全部沿用預設</button>
         <label class="inline"><input id="pinAxes" type="checkbox">固定指標與順序</label>
+        <button id="resetAxes" hidden>恢復預設指標</button>
       </div>
       <div id="axisHint" hidden>拖曳圖上的軸名或用左右箭頭排序。至少保留兩個指標，設定會儲存在這個瀏覽器。</div>
       <div id="axisScales" role="group" aria-label="各指標正規化" hidden></div>
-      <div id="extraAxes" class="row" role="group" aria-label="可加入的指標" hidden></div>
+      <details id="moreAxes" hidden>
+        <summary>其他指標 <span id="extraCount"></span></summary>
+        <div id="extraAxes" class="row" role="group" aria-label="其他指標"></div>
+      </details>
     </div>
   </div>
   <details id="styles"><summary>圖例與顏色設定</summary><div id="styleRows"></div><button id="reset">恢復自動配色與名稱</button></details>
