@@ -57,7 +57,6 @@ function list(){
     (titleOf(e)+' '+details(e)+' '+e.id).toLowerCase().includes(q));
   state.visible.sort((a,b)=>titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true}));
   $('selectedOnly').setAttribute('aria-pressed',String(state.filter));
-  const panel=$('variants'),scroll=panel.scrollTop;
   const rows=state.visible.map(e=>{
     const row=el('div'),lbl=el('label'),box=el('input'),info=el('details'),desc=el('summary'),wrap=el('div');
     row.className='variant';box.type='checkbox';box.className='pick';box.checked=state.picks.has(e.id);
@@ -89,7 +88,7 @@ function list(){
     if(activePage==='convergence'&&!e.curve)row.append(el('small','無可核對的 HV／IGD 歷程'));
     return row;
   });
-  panel.replaceChildren(...(rows.length?rows:[el('p','找不到符合條件的實驗。')]));panel.scrollTop=scroll;
+  $('variants').replaceChildren(...(rows.length?rows:[el('p','找不到符合條件的實驗。')]));
 }
 const lineSettings=memory.get('lineSettings',{});
 const lineTypes={solid:'實線',dashed:'虛線',dotted:'點線',dashdot:'點劃線',none:'只顯示點'};
