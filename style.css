@@ -80,7 +80,14 @@ pre{overflow:auto;font-size:12px}
 #styleRows input[type=color]{padding:2px;height:34px}
 #chart{width:100%;height:clamp(384px,calc(100dvh - 411px),860px)}
 #view:has(#frontControls[hidden]) #chart{height:clamp(384px,calc(100dvh - 366px),860px)}
-#view:fullscreen{overflow:auto;border:0;border-radius:0}#view:fullscreen #chart{height:75vh!important}
+#view:fullscreen{display:flex;flex-direction:column;overflow:auto;border:0;border-radius:0;padding-bottom:0}
+#view:fullscreen>*{flex-shrink:0}
+#view:fullscreen #caption{display:none}
+#view:fullscreen :is(#styles,#frontControls){margin-top:0}
+#view:fullscreen #mplPane{display:flex;flex-direction:column;flex:1 0 420px}
+#view:fullscreen #mplStage{flex:1 0 0;min-height:0;overflow:auto}
+#view:fullscreen #mplBar{flex:none}
+#view:fullscreen #chart{flex:1 0 384px;height:auto!important;min-height:384px}
 #mplPane{background:white;border:1px solid var(--edge);border-radius:4px;overflow:hidden}
 #mplStage{position:relative;min-width:0}
 #mplCanvas{display:block;width:100%;height:auto;touch-action:none;cursor:grab}

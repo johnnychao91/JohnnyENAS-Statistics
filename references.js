@@ -9,6 +9,19 @@ function referenceName(r) {
 function activeReferences() {
   return activePage==='convergence'||$('front').value!=='archive'?[]:refEntries.filter(r=>r.selected);
 }
+function referenceStyles(){
+  const palette=['#522a88','#be492b','#365e62','#956116','#264a94'];
+  const result=activeReferences().map((r,i)=>{
+    // Use the front definition, not its position in the list or the current seed.
+    const key=['ref',prevDataset,r.space,r.batch,r.projection??r.metrics.join(',')].join('/');
+    return {key,name:referenceName(r)+' · Archive '+r.batch,color:colors[key]||palette[i%palette.length],source:r};
+  });
+  if(activePage==='validation'&&$('ideal').checked&&state.index.ideal[state.dimension]?.length){
+    const key='ideal/'+prevDataset+'/'+state.dimension;
+    result.push({key,name:prevDataset+' ideal',color:colors[key]||'#233332',ideal:true});
+  }
+  return result;
+}
 function refreshReferenceCount() {
   const n=refEntries.filter(r=>r.selected).length;
   $('refCount').textContent=n?'· 已選 '+n:'';
@@ -92,10 +105,15 @@ $('ideal').onchange=()=>{$('refIdealBox').checked=$('ideal').checked};
 
 async function referenceLines(ds,refs,keys,position) {
   const lines=[],warnings=[],legend=[];
-  for(const [i,r] of refs.entries()){
+  for(const {source:r,ideal,name:label,color} of refs){
+    if(ideal){
+      const pts=state.index.ideal[state.dimension].slice().sort((a,b)=>a[0]-b[0]);
+      lines.push({name:label,color,pts,reference:true});
+      legend.push({name:label,color,drawn:1,ideal:true});
+      continue;
+    }
     const name=referenceName(r);
-    const color=['#522a88','#be492b','#365e62','#956116','#264a94'][i%5];
-    const item={name:name+' · Archive '+r.batch,color,drawn:0};
+    const item={name:label,color,drawn:0};
     legend.push(item);
     if(!keys.every(k=>r.axes.includes(k))){warnings.push(name+' 缺少所選座標');continue}
     let records;

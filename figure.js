@@ -42,8 +42,11 @@ const figures=(()=>{
     });
   }
   function size(){
+    if(document.fullscreenElement===$('view')&&stage.clientHeight){
+      return {width:pane.clientWidth,height:stage.clientHeight};
+    }
     return {width:Math.max(280,Math.floor($('view').clientWidth-2*parseFloat(getComputedStyle($('view')).paddingLeft)-2)),
-      height:Math.min(940,Math.max(460,Math.round(innerHeight*(document.fullscreenElement ? .78 : .58))))};
+      height:Math.min(940,Math.max(460,Math.round(innerHeight*.58)))};
   }
   function buttons(s){
     $('mplBack').disabled=!s.index;
@@ -94,7 +97,9 @@ const figures=(()=>{
       update(s,true);
     },120);
   }
-  new ResizeObserver(resized).observe($('view'));
+  const observer=new ResizeObserver(resized);
+  observer.observe($('view'));
+  observer.observe(stage);
   window.addEventListener('resize',resized);
   document.addEventListener('fullscreenchange',resized);
   // Collapse bursts of mouse input into the newest pending frame.
@@ -188,7 +193,7 @@ const figures=(()=>{
     if(!v.z)$('mplCoords').textContent='x '+Number(at(v.x,(x-l)/(r-l)).toPrecision(6))+'   y '+Number(at(v.y,(b-y)/(b-t)).toPrecision(6));
     if(!g||g.id!==e.pointerId||g.axis>=0)return;
     if(s.zoom){
-      const sx=stage.clientWidth/canvas.width,sy=stage.clientHeight/canvas.height;
+      const sx=canvas.clientWidth/canvas.width,sy=canvas.clientHeight/canvas.height;
       box.hidden=false;
       Object.assign(box.style,{left:Math.min(x,g.x)*sx+'px',top:Math.min(y,g.y)*sy+'px',
         width:Math.abs(x-g.x)*sx+'px',height:Math.abs(y-g.y)*sy+'px'});

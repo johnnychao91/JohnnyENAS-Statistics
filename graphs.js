@@ -149,8 +149,6 @@ function fronts(data,keys,traces,layout,references,model){
   const val=activePage==='validation',last=$('front').value==='last_gen',only=$('pareto').checked;
   const par=!val&&$('dimension').value==='parallel',space=keys.length===3&&!par;
   const lines=references.slice();
-  if(val&&$('ideal').checked&&state.index.ideal[state.dimension]?.length)
-    lines.push({name:prevDataset+' ideal',color:'#233332',pts:state.index.ideal[state.dimension].slice().sort((a,b)=>a[0]-b[0]),reference:true});
   let skipped=0,total=0;
   for(const d of data)for(const r of d.runs){
     const snapshot=r[$('front').value],pts=snapshot&&project(snapshot,keys,val,only,last);
@@ -268,7 +266,7 @@ async function redraw(){
   finishPan??=enablePanZoom($('chart'));
   finishPan();
   const rev=++state.revision, cv=activePage==='convergence',items=selected();
-  const search=setup(items),styles=styleRows(items);
+  const search=setup(items),refs=referenceStyles(),styles=styleRows(items,refs);
   const keys=activePage==='validation'?valKeys[state.dimension]:search;
   const progress=$('progress'),feedback=$('feedback'),chart=$('chart');
   $('download').disabled=true;progress.hidden=true;$('caption').textContent='';
@@ -277,8 +275,7 @@ async function redraw(){
   chart.style.minHeight='';
   if(window.Plotly&&chart.data)Plotly.purge(chart);
   chart.style.height='';
-  const refs=activeReferences(),ideal=activePage==='validation'&&$('ideal').checked&&state.index.ideal[state.dimension]?.length;
-  if(!items.length&&!refs.length&&!ideal){feedback.textContent=cv?'請在實驗清單勾選要比較的變體。':'請勾選實驗或參考 front。';return}
+  if(!items.length&&!refs.length){feedback.textContent=cv?'請在實驗清單勾選要比較的變體。':'請勾選實驗或參考 front。';return}
   if(!cv&&(keys.length<2||keys.some(k=>!k)||new Set(keys).size!==keys.length)){
     feedback.textContent='請選擇不同的座標，或改選有共同指標的實驗。';return;
   }
@@ -311,7 +308,7 @@ async function redraw(){
       if(rev!==state.revision)return;
     }
     const shown=data.filter(item=>item.runs.length);
-    if(!shown.length&&!referenceData.lines.length&&!ideal)throw Error(referenceData.warnings.join('。')||(cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。'));
+    if(!shown.length&&!referenceData.lines.length)throw Error(referenceData.warnings.join('。')||(cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。'));
     const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent),font:{size:16},x:.5},
       margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
       showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
@@ -320,7 +317,6 @@ async function redraw(){
     if(mpl){
       if(!cv){
         model.entries=referenceData.legend.map(item=>({...item,reference:true}));
-        if(ideal)model.entries.push({name:ds+' ideal',color:'#233332',drawn:1,reference:true,ideal:true});
         model.entries.push(...data.map(({name,color,drawn})=>({name,color,drawn})));
       }
       try {await figures.show(model,rev)}

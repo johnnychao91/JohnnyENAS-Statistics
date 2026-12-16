@@ -91,7 +91,7 @@ function list(){
   });
   panel.replaceChildren(...(rows.length?rows:[el('p','找不到符合條件的實驗。')]));panel.scrollTop=scroll;
 }
-function styleRows(items){
+function styleRows(items,refs){
   const counts=new Map();
   for(const e of items)counts.set(titleOf(e),(counts.get(titleOf(e))||0)+1);
   const result=items.map((e,i)=>{
@@ -100,10 +100,15 @@ function styleRows(items){
     const color=colors[e.id]||scheme[i%scheme.length];
     return {e,name:names[e.id]||name,color};
   });
-  $('styleRows').replaceChildren(...result.map(({e,name,color})=>{
-    const row=el('label'),c=el('input'),n=el('input');
+  $('styleRows').replaceChildren(...[...refs,...result].map(({e,key,name,color})=>{
+    const row=el('label'),c=el('input'),id=key??e.id;
     c.type='color';c.value=color;c.setAttribute('aria-label',name+' 顏色');
-    c.onchange=()=>{colors[e.id]=c.value;memory.set('colors',colors);redraw()};
+    c.onchange=()=>{colors[id]=c.value;memory.set('colors',colors);redraw()};
+    if(!e){
+      row.append(c,el('span',name));
+      return row;
+    }
+    const n=el('input');
     n.value=name;n.maxLength=90;n.setAttribute('aria-label','圖例名稱');
     n.onchange=()=>{names[e.id]=n.value.trim().replace(/[<>]/g,'');memory.set('names',names);list();redraw()};
     row.append(c,n);return row;
@@ -314,10 +319,17 @@ function drawer(closed){
 $('toggle').onclick=()=>drawer(!$('workspace').classList.contains('closed'));
 $('collapse').onclick=()=>drawer(true);
 if(innerWidth<961)drawer(true);
-$('reset').onclick=()=>{for(const e of selected()){delete colors[e.id];delete names[e.id]}memory.set('colors',colors);memory.set('names',names);list();redraw()};
+$('reset').onclick=()=>{
+  for(const {key} of referenceStyles())delete colors[key];
+  for(const e of selected()){delete colors[e.id];delete names[e.id]}
+  memory.set('colors',colors);memory.set('names',names);list();redraw();
+};
 $('engine').onchange=$('controls').onchange=$('frontControls').onchange=$('redraw').onclick=()=>redraw();
 valButtons.forEach((b,i)=>b.onclick=()=>{state.dimension=i;redraw()});
 document.addEventListener('fullscreenchange',resize);
+new ResizeObserver(()=>{
+  if(document.fullscreenElement===$('view')&&!$('chart').hidden)resize();
+}).observe($('chart'));
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('view').requestFullscreen();
 $('download').onclick=async()=>{
   const file=[$('group').value||'JohnnyENAS',prevDataset,activePage,activePage==='validation'?state.dimension:'', 'run'+$('run').value].filter(x=>x!=='').join('_');
