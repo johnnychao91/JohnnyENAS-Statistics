@@ -75,8 +75,15 @@ pre{overflow:auto;font-size:12px}
 #axisScales .custom label{color:#075c4d;font-weight:600}
 #axisScales .custom select{border-color:#74c5a9;background:#edf8f4}
 #styles{border-top:1px solid #edf2ef;padding-top:7px}
-#styleRows{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:6px;margin:5px 0}
-#styleRows label{display:grid;grid-template-columns:32px 1fr;align-items:center}
+#styleRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(680px,100%),1fr));gap:6px 18px;margin:5px 0 9px;max-height:32vh;overflow:auto}
+.seriesStyle,.lineControls{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.seriesStyle{min-width:0;padding:5px 0;border-bottom:1px solid #edf2ef}
+.seriesName{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:center;flex:1 1 190px;min-width:0;gap:7px;overflow-wrap:anywhere}
+.lineControls{align-items:end}
+.lineControls label{gap:2px}
+.lineControls input[type=number]{width:80px}
+.lineControls button,.lineControls select,.lineControls input[type=number]{font-size:13px;height:32px;padding:4px 6px}
+.lineControls canvas{width:80px;height:26px;align-self:flex-end;margin-bottom:3px}
 #styleRows input[type=color]{padding:2px;height:34px}
 #chart{width:100%;height:clamp(384px,calc(100dvh - 411px),860px)}
 #view:has(#frontControls[hidden]) #chart{height:clamp(384px,calc(100dvh - 366px),860px)}

@@ -91,7 +91,68 @@ function list(){
   });
   panel.replaceChildren(...(rows.length?rows:[el('p','找不到符合條件的實驗。')]));panel.scrollTop=scroll;
 }
-function styleRows(items,refs){
+const lineSettings=memory.get('lineSettings',{});
+const lineTypes={solid:'實線',dashed:'虛線',dotted:'點線',dashdot:'點劃線',none:'只顯示點'};
+function lineMode(){
+  if(activePage==='convergence')return 'curve';
+  if(activePage==='search'&&$('dimension').value==='parallel')return 'parallel';
+  return activePage==='validation'?String(valKeys[state.dimension].length):$('dimension').value;
+}
+function seriesStroke(item,mode,key){
+  const ref=!item.e;
+  if(mode==='3')return;
+  if(mode==='2'){
+    const r=item.source;
+    if(r&&(r.space==='validation'||r.projection!==null||r.metrics.length>1))return;
+    if(!ref&&!$('pareto').checked&&$('front').value==='archive')return;
+  }
+  const saved=lineSettings[key];
+  const defaults={type:ref?'dashed':'solid',width:ref||mode==='curve'?1.6:.85,
+    alpha:mode==='parallel' ? .35 : mode==='curve' ? 1 : .85};
+  return {...defaults,...saved,custom:!!saved};
+}
+function lineControls(row,item,key){
+  const style=item.stroke;
+  const type=el('select'),width=el('input'),alpha=el('input'),preview=el('canvas'),reset=el('button','重設線條');
+  const controls=el('div');controls.className='lineControls';
+  function field(title,control){
+    const label=el('label',title);
+    control.setAttribute('aria-label',item.name+' '+title);
+    label.append(control);controls.append(label);
+  }
+  for(const [value,label] of Object.entries(lineTypes))type.add(new Option(label,value));
+  type.value=style.type;
+  Object.assign(width,{type:'number',min:0.1,max:20,step:'any',required:true,value:style.width});
+  Object.assign(alpha,{type:'number',min:1,max:100,step:1,required:true,value:Math.round(style.alpha*100)});
+  field('線型',type);field('線寬 (pt)',width);field('不透明度 (%)',alpha);
+  preview.width=160;preview.height=52;preview.setAttribute('aria-hidden','true');
+  reset.disabled=!style.custom;reset.setAttribute('aria-label',item.name+' 重設線條');
+  reset.onclick=()=>{delete lineSettings[key];memory.set('lineSettings',lineSettings);redraw()};
+  controls.append(preview,reset);row.append(controls);
+  function sample(){
+    const ctx=preview.getContext('2d');
+    ctx.clearRect(0,0,160,52);
+    ctx.strokeStyle=ctx.fillStyle=item.color;
+    ctx.globalAlpha=alpha.valueAsNumber/100;
+    ctx.lineWidth=width.valueAsNumber*2*96/72;
+    ctx.setLineDash({dashed:[18,9],dotted:[4,7],dashdot:[18,7,4,7]}[type.value]||[]);
+    width.disabled=type.value==='none';
+    if(width.disabled){
+      for(const x of [10,45,80,115,150]){ctx.beginPath();ctx.arc(x,26,5,0,2*Math.PI);ctx.fill()}
+    }else{ctx.beginPath();ctx.moveTo(4,26);ctx.lineTo(156,26);ctx.stroke()}
+  }
+  sample();
+  controls.oninput=sample;
+  controls.onchange=()=>{
+    sample();
+    if(!width.reportValidity()||!alpha.reportValidity())return;
+    const points=width.disabled?(lineSettings[key]?.width??style.width):width.valueAsNumber;
+    lineSettings[key]={type:type.value,width:points,alpha:alpha.valueAsNumber/100};
+    reset.disabled=false;
+    memory.set('lineSettings',lineSettings);redraw({keepEditor:true});
+  };
+}
+function styleRows(items,refs,keepEditor){
   const counts=new Map();
   for(const e of items)counts.set(titleOf(e),(counts.get(titleOf(e))||0)+1);
   const result=items.map((e,i)=>{
@@ -100,19 +161,31 @@ function styleRows(items,refs){
     const color=colors[e.id]||scheme[i%scheme.length];
     return {e,name:names[e.id]||name,color};
   });
-  $('styleRows').replaceChildren(...[...refs,...result].map(({e,key,name,color})=>{
-    const row=el('label'),c=el('input'),id=key??e.id;
+  const entries=[...refs,...result],mode=lineMode();
+  for(const item of entries)item.stroke=seriesStroke(item,mode,mode+'/'+(item.key??item.e.id));
+  // Preserve focus when the user tabs between width and opacity.
+  if(keepEditor)return result;
+  const panel=$('styleRows'),scroll=panel.scrollTop;
+  panel.replaceChildren(...entries.map(item=>{
+    const {e,key,name,color}=item;
+    const row=el('div'),identity=el('label'),c=el('input'),id=key??e.id;
+    row.className='seriesStyle';identity.className='seriesName';
     c.type='color';c.value=color;c.setAttribute('aria-label',name+' 顏色');
     c.onchange=()=>{colors[id]=c.value;memory.set('colors',colors);redraw()};
-    if(!e){
-      row.append(c,el('span',name));
-      return row;
+    identity.append(c);
+    if(e){
+      const n=el('input');
+      n.value=name;n.maxLength=90;n.setAttribute('aria-label','圖例名稱');
+      n.onchange=()=>{names[e.id]=n.value.trim().replace(/[<>]/g,'');memory.set('names',names);list();redraw()};
+      identity.append(n);
+    }else{
+      identity.append(el('span',name));
     }
-    const n=el('input');
-    n.value=name;n.maxLength=90;n.setAttribute('aria-label','圖例名稱');
-    n.onchange=()=>{names[e.id]=n.value.trim().replace(/[<>]/g,'');memory.set('names',names);list();redraw()};
-    row.append(c,n);return row;
+    row.append(identity);
+    if(item.stroke)lineControls(row,item,mode+'/'+id);
+    return row;
   }));
+  panel.scrollTop=scroll;
   return result;
 }
 async function startPlot(prev){
@@ -320,8 +393,10 @@ $('toggle').onclick=()=>drawer(!$('workspace').classList.contains('closed'));
 $('collapse').onclick=()=>drawer(true);
 if(innerWidth<961)drawer(true);
 $('reset').onclick=()=>{
-  for(const {key} of referenceStyles())delete colors[key];
-  for(const e of selected()){delete colors[e.id];delete names[e.id]}
+  const prefix=lineMode()+'/';
+  for(const {key} of referenceStyles()){delete colors[key];delete lineSettings[prefix+key]}
+  for(const e of selected()){delete colors[e.id];delete names[e.id];delete lineSettings[prefix+e.id]}
+  memory.set('lineSettings',lineSettings);
   memory.set('colors',colors);memory.set('names',names);list();redraw();
 };
 $('engine').onchange=$('controls').onchange=$('frontControls').onchange=$('redraw').onclick=()=>redraw();

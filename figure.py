@@ -47,8 +47,10 @@ def convergence(p, width, height):
                 label += f'  ({s["score"]:.6g})'
             if len(label) > 36:
                 label = textwrap.fill(label, 36)
-            ax.plot(s["grid"], s["avg"], linewidth=1.6, color=s["color"], label=label,
-                    marker="." if len(s["grid"]) == 1 else None)
+            stroke = s["stroke"]
+            ax.plot(s["grid"], s["avg"], color=s["color"], label=label,
+                    linewidth=stroke["width"], linestyle=stroke["type"], alpha=stroke["alpha"],
+                    marker="." if len(s["grid"]) == 1 or stroke["type"] == "none" else None)
             if "lower" in s:
                 ax.fill_between(s["grid"], np.asarray(s["lower"], float),
                                 np.asarray(s["upper"], float), color=s["color"], alpha=.12, linewidth=0)
@@ -93,10 +95,12 @@ def front_legend(ax, p, width, height):
             label += " · 無資料"
         elif p["all"] and not row.get("ideal"):
             label += f' · {row["drawn"]} runs'
+        stroke = row.get("stroke", {})
         handles.append(Line2D([], [], color="#788480" if missing else row["color"],
-                              linestyle="None" if missing or p["kind"] == "3d" else "--" if ref else "-",
+                              linestyle="none" if missing else stroke.get("type", "none"),
                               marker="D" if ref else "o", markerfacecolor="none" if missing else None,
-                              linewidth=1.6 if ref else .85, markersize=5,
+                              linewidth=stroke.get("width", 1), markersize=5,
+                              alpha=stroke["alpha"] if stroke.get("custom") and not missing else 1,
                               label="\n".join(textwrap.wrap(label, 30 if below else 34))))
     if below:
         legend = fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(.5, .008),
@@ -129,18 +133,25 @@ def front(p, width, height):
     for s in p["lines"]:
         a = np.asarray(s["pts"], float)
         ref = s.get("reference")
-        style = dict(color=s["color"], linewidth=1.6 if ref else .85,
-                     linestyle="--" if ref else "-")
+        stroke = s.get("stroke")
+        if stroke:
+            style = dict(color=s["color"], linewidth=stroke["width"],
+                         linestyle=stroke["type"], alpha=stroke["alpha"])
         if parallel:
-            segments = np.empty((len(a), len(labels), 2))
-            segments[:, :, 0] = np.arange(len(labels))
-            segments[:, :, 1] = a
-            ax.add_collection(LineCollection(segments, alpha=.35, **style))
+            if stroke["type"] == "none":
+                ax.scatter(np.tile(np.arange(len(labels)), len(a)), a.ravel(),
+                           color=s["color"], marker="D" if ref else "o", s=14, alpha=stroke["alpha"])
+            else:
+                segments = np.empty((len(a), len(labels), 2))
+                segments[:, :, 0] = np.arange(len(labels))
+                segments[:, :, 1] = a
+                ax.add_collection(LineCollection(segments, **style))
         else:
             marker = "D" if ref else MARKERS[s["position"] % len(MARKERS)]
-            ax.scatter(*a.T, color=s["color"], marker=marker, s=34, alpha=.85)
-            if s["connect"] and not space:
-                ax.plot(*a.T, alpha=.85, **style)
+            ax.scatter(*a.T, color=s["color"], marker=marker, s=34,
+                       alpha=stroke["alpha"] if stroke else .85)
+            if s["connect"] and not space and stroke and stroke["type"] != "none":
+                ax.plot(*a.T, **style)
     if parallel:
         angle = 15 if width/len(labels) >= 140 else 55
         tick_labels = [f"{name}  [{mode}]\n{lo:.4g} … {hi:.4g}"

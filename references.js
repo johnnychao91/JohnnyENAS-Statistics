@@ -105,15 +105,15 @@ $('ideal').onchange=()=>{$('refIdealBox').checked=$('ideal').checked};
 
 async function referenceLines(ds,refs,keys,position) {
   const lines=[],warnings=[],legend=[];
-  for(const {source:r,ideal,name:label,color} of refs){
+  for(const {source:r,ideal,name:label,color,stroke} of refs){
     if(ideal){
       const pts=state.index.ideal[state.dimension].slice().sort((a,b)=>a[0]-b[0]);
-      lines.push({name:label,color,pts,reference:true});
-      legend.push({name:label,color,drawn:1,ideal:true});
+      lines.push({name:label,color,stroke,pts,reference:true});
+      legend.push({name:label,color,stroke,drawn:1,ideal:true});
       continue;
     }
     const name=referenceName(r);
-    const item={name:label,color,drawn:0};
+    const item={name:label,color,stroke,drawn:0};
     legend.push(item);
     if(!keys.every(k=>r.axes.includes(k))){warnings.push(name+' 缺少所選座標');continue}
     let records;
@@ -128,7 +128,7 @@ async function referenceLines(ds,refs,keys,position) {
       const mapped=r.space==='validation'||r.projection!==null||r.metrics.length>1;
       if(!mapped)pts.sort((a,b)=>a[0]-b[0]);
       const label=name+' · Archive '+r.batch+' · seed '+row.seed;
-      lines.push({name:label,color,pts,seed:row.seed,reference:true,mapped});
+      lines.push({name:label,color,stroke,pts,seed:row.seed,reference:true,mapped});
       if(position!=='all')item.name=label;
       item.drawn++;
     }

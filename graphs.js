@@ -17,12 +17,18 @@ function statistics(curves,j){
   return {grid,avg,upper,lower,score:mean(curves.map(c=>c[j].filter(finite).at(-1)).filter(finite))};
 }
 function curveSeries(data,i){
-  const series=data.map(({e,name,color,runs})=>({id:e.id,name,color,...statistics(runs.map(r=>r.curve),i+1)}));
+  const series=data.map(({e,name,color,stroke,runs})=>({id:e.id,name,color,stroke,...statistics(runs.map(r=>r.curve),i+1)}));
   const byName=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true});
   if($('sort').value==='rank')series.sort((a,b)=>(i?a.score-b.score:b.score-a.score)||byName(a,b));
   if($('sort').value==='name')series.sort(byName);
   if(!$('band').checked)for(const s of series){delete s.lower;delete s.upper}
   return series;
+}
+function plotlyStroke(s,fallbackWidth){
+  const stroke=s.stroke;
+  const dash={solid:'solid',dotted:'dot',dashed:'dash',dashdot:'dashdot',none:'solid'};
+  return {color:s.color,width:stroke?.custom?stroke.width*96/72:fallbackWidth,
+    dash:dash[stroke?.type]||'solid'};
 }
 function convergence(data,traces,layout,model){
   const panels=[curveSeries(data,0),curveSeries(data,1)];
@@ -52,7 +58,8 @@ function convergence(data,traces,layout,model){
         const shade={...common,hoverinfo:'skip',mode:'lines',line:{width:0},showlegend:false};
         traces.push({...shade,y:s.upper},{...shade,y:s.lower,fill:'tonexty',fillcolor:'rgba('+s.color.slice(1).match(/../g).map(x=>parseInt(x,16)).join(',')+',0.12)'});
       }
-      traces.push({...common,y:s.avg,mode:s.grid.length>1?'lines':'markers',line:{color:s.color,width:2},marker:{size:8,color:s.color},
+      traces.push({...common,y:s.avg,mode:s.grid.length>1&&s.stroke.type!=='none'?'lines':'markers',
+        line:plotlyStroke(s,2),opacity:s.stroke.alpha,marker:{size:8,color:s.color},
         hovertemplate:'#Evals %{x}<br>'+metric+' %{y:.6f}<extra>'+s.name+'</extra>'});
     }
   }
@@ -93,9 +100,30 @@ function parallel(lines,keys,traces,layout) {
   const dimensions=keys.map((k,i)=>({
     label:pretty(k),values:normalized(all.map(p=>p[i]),axisModes.get(k)||$('scale').value),range:[0,1]
   }));
+  layout.title=undefined;layout.margin={l:56,r:56,t:62,b:40};
+  // Native parcoords has one fixed stroke. Keep its brushing and axis dragging
+  // unless a series needs custom lines, then trace each normalized path separately.
+  if(lines.some(l=>l.stroke.custom)){
+    layout.meta={styledParallel:true};
+    layout.showlegend=false;
+    layout.xaxis={range:[-.04,keys.length-.96],tickvals:keys.map((_,i)=>i),ticktext:keys.map(pretty),
+      side:'top',zeroline:false,showgrid:true,gridcolor:'#a7bab4'};
+    layout.yaxis={range:[-.02,1.02],zeroline:false};
+    let offset=0;
+    for(const l of lines){
+      const x=[],y=[];
+      for(let i=0;i<l.pts.length;i++,offset++){
+        dimensions.forEach((d,j)=>{x.push(j);y.push(d.values[offset])});
+        x.push(null);y.push(null);
+      }
+      traces.push({type:all.length>1500?'scattergl':'scatter',mode:l.stroke.type==='none'?'markers':'lines',
+        x,y,name:l.name,line:plotlyStroke(l,l.stroke.width*96/72),marker:{color:l.color,size:5},
+        opacity:l.stroke.alpha,hoverinfo:'skip',connectgaps:false});
+    }
+    return;
+  }
   const colorscale=lines.flatMap((l,i)=>[[i/lines.length,l.color],[(i+1)/lines.length,l.color]]);
   traces.push({type:'parcoords',dimensions,line:{color:lines.flatMap((l,i)=>l.pts.map(()=>i+.5)),cmin:0,cmax:lines.length,colorscale,showscale:false}});
-  layout.title=undefined;layout.margin={l:56,r:56,t:62,b:40};
 }
 // Place labels in the bottom margin in pixels. Paper-relative negative y values
 // can push rows off tall charts. Plotly annotations also travel with image exports.
@@ -104,9 +132,10 @@ function parallelLegend(chart,entries){
   const family='"Segoe UI", "Microsoft JhengHei", sans-serif';
   canvas.font='12px '+family;
   const all=$('run').value==='all';
-  const labels=entries.map(({name,color,drawn})=>{
+  const labels=entries.map(({name,color,drawn,stroke})=>{
     const suffix=!drawn?' · 無資料':all?' · '+drawn+' runs':'';
-    return {text:(drawn?'● ':'○ ')+name+suffix,color:drawn?color:'#627971'};
+    const symbol=stroke?.custom?{solid:'━━',dashed:'╍╍',dotted:'···',dashdot:'━·━',none:'●'}[stroke.type]:'●';
+    return {text:(drawn?symbol:'○')+' '+name+suffix,color:drawn?color:'#627971'};
   });
   const measure=text=>canvas.measureText(text).width;
   function arrange(){
@@ -135,7 +164,7 @@ function parallelLegend(chart,entries){
   }
   let width=chart.clientWidth;
   const observer=new ResizeObserver(()=>{
-    if(!chart.clientWidth||chart.clientWidth===width||chart.data?.[0]?.type!=='parcoords')return;
+    if(!chart.clientWidth||chart.clientWidth===width||!chart.data)return;
     width=chart.clientWidth;
     const {annotations,bottom}=arrange();
     Plotly.relayout(chart,{annotations,'margin.b':bottom,autosize:true});
@@ -155,7 +184,7 @@ function fronts(data,keys,traces,layout,references,model){
     if(!pts?.length){skipped++;continue}
     d.drawn++;
     total+=pts.length;
-    lines.push({name:d.name+($('run').value==='all'?' · #'+r.id:''),color:d.color,pts,seed:r.seed,position:d.e.seeds.indexOf(r.seed)});
+    lines.push({name:d.name+($('run').value==='all'?' · #'+r.id:''),color:d.color,stroke:d.stroke,pts,seed:r.seed,position:d.e.seeds.indexOf(r.seed)});
   }
   if(!lines.length)throw Error(par&&fixedAxes?'目前的資料無法同時提供所有固定指標。請調整勾選的指標或取消固定。':'沒有符合所選座標的實驗或參考資料。');
   if(model){
@@ -182,10 +211,11 @@ function fronts(data,keys,traces,layout,references,model){
     else Object.assign(layout,{xaxis,yaxis});
     for(const l of lines){
       const three=space?{z:l.pts.map(p=>p[2])}:{};
-      const connect=!space&&!l.mapped&&(l.reference||only||last);
+      const connect=!space&&!l.mapped&&l.stroke?.type!=='none'&&(l.reference||only||last);
       traces.push({type:space?'scatter3d':'scatter',x:l.pts.map(p=>p[0]),y:l.pts.map(p=>p[1]),...three,
-        mode:connect?'lines+markers':'markers',name:l.name,marker:{size:space?4:7,color:l.color,symbol:l.reference?'diamond':'circle',opacity:.88},
-        line:{color:l.color,dash:l.reference?'dash':'solid',width:l.reference?2:1.4},
+        mode:connect?'lines+markers':'markers',name:l.name,opacity:l.stroke?.custom?l.stroke.alpha:1,
+        marker:{size:space?4:7,color:l.color,symbol:l.reference?'diamond':'circle',opacity:l.stroke?.custom?1:.88},
+        line:plotlyStroke(l,l.reference?2:1.4),
         hovertemplate:keys.map((k,i)=>pretty(k)+' %{'+['x','y','z'][i]+':.6g}').join('<br>')+(l.reference?'':'<br>seed '+l.seed)+'<extra>'+l.name+'</extra>'});
     }
   }
@@ -262,11 +292,11 @@ function enablePanZoom(chart) {
   return finish;
 }
 let finishPan;
-async function redraw(){
+async function redraw({keepEditor=false}={}){
   finishPan??=enablePanZoom($('chart'));
   finishPan();
   const rev=++state.revision, cv=activePage==='convergence',items=selected();
-  const search=setup(items),refs=referenceStyles(),styles=styleRows(items,refs);
+  const search=setup(items),refs=referenceStyles(),styles=styleRows(items,refs,keepEditor);
   const keys=activePage==='validation'?valKeys[state.dimension]:search;
   const progress=$('progress'),feedback=$('feedback'),chart=$('chart');
   $('download').disabled=true;progress.hidden=true;$('caption').textContent='';
@@ -317,7 +347,7 @@ async function redraw(){
     if(mpl){
       if(!cv){
         model.entries=referenceData.legend.map(item=>({...item,reference:true}));
-        model.entries.push(...data.map(({name,color,drawn})=>({name,color,drawn})));
+        model.entries.push(...data.map(({name,color,stroke,drawn})=>({name,color,stroke,drawn})));
       }
       try {await figures.show(model,rev)}
       catch(error){
@@ -328,7 +358,7 @@ async function redraw(){
         return redraw();
       }
     }else{
-      if(traces[0].type==='parcoords'&&$('legend').checked){
+      if((traces[0].type==='parcoords'||layout.meta?.styledParallel)&&$('legend').checked){
         const legend=parallelLegend(chart,[...referenceData.legend,...data]);
         layout.annotations=legend.annotations;
         layout.margin.b=legend.bottom;
@@ -343,6 +373,7 @@ async function redraw(){
     }
     if(rev!==state.revision)return;
     feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體缺少選定的 run 或歷程，已略過。';
+    if(layout.meta?.styledParallel)feedback.textContent+='自訂線條時，請勾選「固定指標與順序」並用箭頭移動座標軸。';
     if(referenceData.warnings.length)feedback.textContent+=referenceData.warnings.join('。');
     $('caption').textContent=caption;$('download').disabled=false;
   }catch(e){if(rev===state.revision)feedback.textContent=e.message}
