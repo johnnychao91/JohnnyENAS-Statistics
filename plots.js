@@ -1,5 +1,6 @@
 'use strict';
 const palette=['#1077b4','#e06b28','#118964','#8b5bb5','#c34362','#928022','#297f95','#ba658b','#4657a2','#66842c'];
+const curvePalette=['#7161b9','#808000','#c04e37','#188edf','#705440','#a05587','#16795e','#347a9f','#73448a','#4f6332'];
 const colors=memory.get('colors',{}), names=memory.get('names',{});
 const state={datasets:{},runs:{},dimension:0,revision:0,visible:[],filter:false};
 let plotReady,prevDataset;
@@ -95,7 +96,8 @@ function styleRows(items){
   for(const e of items)counts.set(titleOf(e),(counts.get(titleOf(e))||0)+1);
   const result=items.map((e,i)=>{
     const name=titleOf(e)+(counts.get(titleOf(e))>1?' · '+e.mode+' '+e.id.slice(0,5):'');
-    const color=colors[e.id]||palette[i%palette.length];
+    const scheme=activePage==='convergence'?curvePalette:palette;
+    const color=colors[e.id]||scheme[i%scheme.length];
     return {e,name:names[e.id]||name,color};
   });
   $('styleRows').replaceChildren(...result.map(({e,name,color})=>{
@@ -313,13 +315,16 @@ $('toggle').onclick=()=>drawer(!$('workspace').classList.contains('closed'));
 $('collapse').onclick=()=>drawer(true);
 if(innerWidth<961)drawer(true);
 $('reset').onclick=()=>{for(const e of selected()){delete colors[e.id];delete names[e.id]}memory.set('colors',colors);memory.set('names',names);list();redraw()};
-$('controls').onchange=$('frontControls').onchange=$('redraw').onclick=()=>redraw();
+$('engine').onchange=$('controls').onchange=$('frontControls').onchange=$('redraw').onclick=()=>redraw();
 valButtons.forEach((b,i)=>b.onclick=()=>{state.dimension=i;redraw()});
 document.addEventListener('fullscreenchange',resize);
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('view').requestFullscreen();
 $('download').onclick=async()=>{
   const file=[$('group').value||'JohnnyENAS',prevDataset,activePage,activePage==='validation'?state.dimension:'', 'run'+$('run').value].filter(x=>x!=='').join('_');
   const format=$('format').value.toLowerCase();
-  try {await Plotly.downloadImage($('chart'),{filename:file,format:format==='jpg'?'jpeg':format,scale:2})}
+  try {
+    if(!$('mplPane').hidden)await figures.download(file,format);
+    else await Plotly.downloadImage($('chart'),{filename:file,format:format==='jpg'?'jpeg':format,scale:2});
+  }
   catch{message('圖片匯出失敗，請重新繪製後再試。')}
 };

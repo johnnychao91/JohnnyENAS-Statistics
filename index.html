@@ -4,10 +4,10 @@
 <meta name="robots" content="noindex,nofollow">
 <title>JohnnyENAS 實驗統計</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=axis-4"><link rel="stylesheet" href="./correlation.css">
+<link rel="stylesheet" href="./style.css?v=mpl1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js" defer></script>
 <script src="./app.js" defer></script><script src="./references.js?v=legend-1" defer></script>
-<script src="./plots.js?v=axis-4" defer></script><script src="./graphs.js?v=legend-1" defer></script>
+<script src="./plots.js?v=mpl1" defer></script><script src="./figure.js?v=mpl1" defer></script><script src="./graphs.js?v=mpl1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -115,6 +115,7 @@
 </aside>
 <section id="view">
   <div class="section-head"><h1 id="title"></h1><div class="row">
+    <select id="engine" aria-label="繪圖引擎"><option value="mpl">Matplotlib</option><option value="plotly">Plotly</option></select>
     <select id="format" aria-label="圖片格式"><option>PNG</option><option>JPG</option><option>SVG</option></select><button id="download">下載圖片</button><button id="full">全螢幕</button></div></div>
   <div id="controls" class="row">
     <label class="inline">Run（清單位置）<select id="run"></select></label>
@@ -146,6 +147,18 @@
   </div>
   <details id="styles"><summary>圖例與顏色設定</summary><div id="styleRows"></div><button id="reset">恢復自動配色與名稱</button></details>
   <progress id="progress" hidden></progress><div id="feedback" role="status"></div>
+  <div id="mplPane" hidden>
+    <div id="mplStage"><canvas id="mplCanvas" role="img"></canvas><div id="zoomBox" hidden></div></div>
+    <div id="mplBar" class="row slim" role="toolbar" aria-label="圖表工具">
+      <button id="mplHome" title="恢復初始視野">原始視野</button>
+      <button id="mplBack" aria-label="上一個視野" title="上一個視野">←</button>
+      <button id="mplNext" aria-label="下一個視野" title="下一個視野">→</button>
+      <button id="mplPan" aria-pressed="true">平移</button>
+      <button id="mplZoom" aria-pressed="false">框選放大</button>
+      <small id="mplHint"></small>
+      <span id="mplCoords"></span>
+    </div>
+  </div>
   <div id="chart"></div><div id="caption"></div>
 </section>
 </div></main>
