@@ -297,6 +297,7 @@ async function redraw({keepEditor=false}={}){
   finishPan();
   const rev=++state.revision, cv=activePage==='convergence',items=selected();
   const search=setup(items),refs=referenceStyles(),styles=styleRows(items,refs,keepEditor);
+  settingsTransfer.restorePanels();
   const keys=activePage==='validation'?valKeys[state.dimension]:search;
   const progress=$('progress'),feedback=$('feedback'),chart=$('chart');
   $('download').disabled=true;progress.hidden=true;$('caption').textContent='';
@@ -371,6 +372,8 @@ async function redraw({keepEditor=false}={}){
       if(rev!==state.revision)return;
       if(traces[0].type==='parcoords')trackAxisOrder(chart,keys);
     }
+    if(rev!==state.revision)return;
+    await settingsTransfer.restoreChart();
     if(rev!==state.revision)return;
     feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體缺少選定的 run 或歷程，已略過。';
     if(layout.meta?.styledParallel)feedback.textContent+='自訂線條時，請勾選「固定指標與順序」並用箭頭移動座標軸。';

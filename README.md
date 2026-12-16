@@ -8,4 +8,6 @@
 
 網站以 Cookie 記住頁面和基本繪圖選項，以瀏覽器的 localStorage 保存實驗勾選、seed、參考 Front、座標、圖例、線條和相關係數設定。按「鎖定」可退出展示並保留偏好。按「刪除 Cookie」會清除這個瀏覽器的本站偏好並保持登入。
 
+按「複製設定」可用 Ctrl+C 複製文字或匯出 JSON。在另一個瀏覽器登入後開啟同一視窗，以 Ctrl+V 貼上或匯入 JSON，再按「套用設定」。這會取代目的端的本站設定，可先匯出原設定備份。設定檔包括群組、實驗、seed、篩選文字和自訂圖例，不含登入資訊或實驗原檔。
+
 圖表使用 [Noto Sans TC](https://github.com/google/fonts/tree/main/ofl/notosanstc) 的 400 字重，附有 [SIL 開放字型授權](NotoSansTC-OFL.txt) 及 [Plotly.js 授權](plotly.LICENSE.txt)。

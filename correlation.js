@@ -71,6 +71,7 @@ function showCorrelation() {
     return {dataset:dataset.value, source:source.value, samples:samples.valueAsNumber, runs:runs.valueAsNumber,
             metric_sources:choices(true)};
   }
+  form.snapshot=()=>({...selection(),choices:choices(false)});
   function invalidate() {
     revision++;
     report = null;
@@ -80,7 +81,7 @@ function showCorrelation() {
     $('corrPng').disabled = $('corrCsv').disabled = true;
     const enough = syncControls() >= 2;
     if(revision>1&&samples.validity.valid&&runs.validity.valid){
-      memory.set('correlation',{...selection(),choices:choices(false)});
+      memory.set('correlation',form.snapshot());
       saveView();
     }
     $('corrCalculate').disabled = !enough;

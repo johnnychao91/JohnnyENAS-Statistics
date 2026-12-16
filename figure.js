@@ -238,5 +238,21 @@ const figures=(()=>{
     a.download=name+'.'+format;
     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
   }
-  return {ready,show,reset,download};
+  function snapshot(){
+    const s=current;
+    if(!s)return null;
+    // Keep axis limits only. Pixel rectangles belong to the destination canvas.
+    const panels=s.view.map(({x,y,z,elev,azim})=>({x,y,z,elev,azim}));
+    return {engine:'mpl',kind:s.spec.kind,zoom:s.zoom,panels};
+  }
+  async function restore({kind,zoom,panels}){
+    const s=current;
+    if(!s||s.spec.kind!==kind||s.view.length!==panels.length)return;
+    s.zoom=zoom;
+    s.view=panels.map((p,i)=>({...p,rect:s.view[i].rect}));
+    record(s);
+    buttons(s);
+    await update(s);
+  }
+  return {ready,show,reset,download,snapshot,restore};
 })();

@@ -187,11 +187,8 @@ function styleRows(items,refs,keepEditor){
   panel.scrollTop=scroll;
   return result;
 }
-function savePlot(){
-  saveView();
-  const ds=prevDataset;
-  if(!ds||ds!==$('dataset').value||$('workspace').inert||activePage==='correlation')return;
-  const saved=state.datasets[ds];
+function currentPlot(){
+  const saved={...state.datasets[prevDataset]};
   saved.group=$('group').value;
   saved.algorithm=$('algorithm').value;
   saved.mode=$('mode').value;
@@ -210,7 +207,14 @@ function savePlot(){
     saved.extra=[...optionalAxes];
     saved.modes=Object.fromEntries(axisModes);
   }
-  memory.set('plot/'+ds,saved);
+  return saved;
+}
+function savePlot(){
+  saveView();
+  const ds=prevDataset;
+  if(!ds||ds!==$('dataset').value||$('workspace').inert||activePage==='correlation')return;
+  state.datasets[ds]=currentPlot();
+  memory.set('plot/'+ds,state.datasets[ds]);
 }
 function restorePlot(items,saved){
   const groups=sorted(items.flatMap(e=>e.groups));

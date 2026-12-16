@@ -31,16 +31,23 @@ function restoreView(){
   if(!location.hash&&Array.from(document.querySelectorAll('nav a')).some(a=>a.hash===saved.page))
     history.replaceState(null,'',saved.page);
 }
-function saveView(){
-  if(!secret)return;
+function currentView(){
   const view={page:'#'+activePage,val:state.dimension,closed:$('workspace').classList.contains('closed'),styles:$('styles').open};
   for(const id of viewFields)view[id]=$(id).type==='checkbox'?$(id).checked:$(id).value;
+  return view;
+}
+function saveView(){
+  if(!secret)return;
+  try{writeView(currentView())}catch{message('瀏覽器無法儲存設定，請檢查網站儲存權限或可用空間。')}
+}
+function writeView(view){
   const entry=cookieName+'='+encodeURIComponent(JSON.stringify(view));
   try{
     if(!document.cookie.split('; ').includes(entry))document.cookie=entry+cookieScope+'; Max-Age=31536000';
     if(document.cookie.split('; ').includes(entry))return;
   }catch{}
-  memory.set('viewFallback',view);
+  localStorage.setItem(prefix+'viewFallback',JSON.stringify(view));
+  if(JSON.stringify(readView())!==JSON.stringify(view))throw Error('無法更新瀏覽器設定。');
 }
 const info={}, storeKey='enas-display';
 let secret,worker,abortJob,activePage,toastTimer;
@@ -84,7 +91,7 @@ function route() {
   document.title=current.textContent+' · JohnnyENAS 實驗統計';
   $('correlation').hidden=activePage!=='correlation';
   $('charts').hidden=activePage==='correlation';
-  if(activePage==='correlation')showCorrelation();
+  if(activePage==='correlation'){showCorrelation();settingsTransfer.restorePanels()}
   else startPlot(previous).catch(e=>message(e.message));
 }
 async function enter(saved) {
