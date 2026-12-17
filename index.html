@@ -6,10 +6,10 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css?v=drag1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
-<script src="./app.js?v=drag1" defer></script><script src="./references.js?v=prefs1" defer></script>
+<script src="./app.js?v=mss1" defer></script><script src="./references.js?v=prefs1" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=transfer1" defer></script><script src="./figure.js?v=drag1" defer></script><script src="./graphs.js?v=drag1" defer></script>
-<script src="./settings.js?v=transfer1" defer></script>
+<script src="./plots.js?v=mss1" defer></script><script src="./figure.js?v=mss1" defer></script><script src="./graphs.js?v=mss1" defer></script>
+<script src="./settings.js?v=mss1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -140,6 +140,11 @@
     <select id="format" aria-label="圖片格式"><option>PNG</option><option>JPG</option><option>SVG</option></select><button id="download">下載圖片</button><button id="full">全螢幕</button></div></div>
   <div id="controls" class="row">
     <label class="inline">Run（清單位置）<select id="run"></select></label>
+    <label class="inline" id="mssControl" hidden>MSS 曲線<select id="mssMode">
+      <option value="retained_population">補回保留族群（retained_population）</option>
+      <option value="gap">MSS 區間留白（gap）</option>
+      <option value="archive">僅連接 Archive（archive）</option>
+    </select></label>
     <label class="inline" id="only"><input id="pareto" type="checkbox" checked>僅畫本座標 Pareto front</label>
     <label class="inline" id="ref"><input id="ideal" type="checkbox" checked>理想 Front</label>
     <label class="inline" id="sigma"><input id="band" type="checkbox" checked>平均值 ± 1 個標準差</label>

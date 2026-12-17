@@ -48,9 +48,11 @@ def convergence(p, width, height):
             if len(label) > 36:
                 label = textwrap.fill(label, 36)
             stroke = s["stroke"]
+            dots = stroke["type"] == "none"
             ax.plot(s["grid"], s["avg"], color=s["color"], label=label,
                     linewidth=stroke["width"], linestyle=stroke["type"], alpha=stroke["alpha"],
-                    marker="." if len(s["grid"]) == 1 or stroke["type"] == "none" else None)
+                    marker="." if dots or s["isolated"] else None,
+                    markevery=None if dots else s["isolated"])
             if "lower" in s:
                 ax.fill_between(s["grid"], np.asarray(s["lower"], float),
                                 np.asarray(s["upper"], float), color=s["color"], alpha=.12, linewidth=0)

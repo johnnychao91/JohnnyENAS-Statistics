@@ -9,7 +9,7 @@ const memory={
 // Keep the cookie small. Selections, free text and styles stay in browser storage.
 const cookiePath=new URL('.',location.href).pathname;
 const cookieScope='; Path='+cookiePath+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
-const viewFields=['dataset','engine','format','dimension','scale','sort','legend','band','pareto','ideal','front'];
+const viewFields=['dataset','engine','format','dimension','scale','sort','legend','band','pareto','ideal','front','mssMode'];
 function readView(){
   try{
     const entry=document.cookie.split('; ').find(c=>c.startsWith(cookieName+'='));

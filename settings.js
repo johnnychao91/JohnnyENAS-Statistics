@@ -82,6 +82,8 @@ const settingsTransfer=(()=>{
     }catch{throw Error('JSON 格式錯誤，請確認已複製完整設定。')}
     if(doc?.app!==app||doc.version!==version)throw Error('請使用 JohnnyENAS 實驗統計匯出的設定。');
     const {view,preferences,panels,chart}=doc;
+    // Older exports only contained archive curves. Preserve their original view.
+    if(object(view)&&!Object.hasOwn(view,'mssMode'))view.mssMode='archive';
     if(!object(view)||!['#validation','#search','#convergence','#correlation'].includes(view.page)||
        !Number.isInteger(view.val)||!valKeys[view.val]||!bool(view.closed)||!bool(view.styles)||
        Object.keys(view).some(k=>!['page','val','closed','styles',...viewFields].includes(k))||

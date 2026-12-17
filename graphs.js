@@ -1,6 +1,18 @@
 'use strict';
 const finite=Number.isFinite;
 function mean(xs) {return xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:null}
+// Keep the decrypted archive immutable across mode switches. An explicit null
+// stops step carry-forward at a recorded MSS evaluation, even on ragged grids.
+function curveFor(run,mode){
+  if(mode==='archive'||!run.mss_curve)return run.curve;
+  const [x,hv,igd]=run.curve,[mx,mh,md]=run.mss_curve;
+  const rows=new Map(x.map((n,i)=>[n,[hv[i],igd[i]]]));
+  mx.forEach((n,i)=>{
+    if(!rows.has(n))rows.set(n,mode==='gap'?[null,null]:[mh[i],md[i]]);
+  });
+  const grid=[...rows.keys()].sort((a,b)=>a-b);
+  return [grid,grid.map(n=>rows.get(n)[0]),grid.map(n=>rows.get(n)[1])];
+}
 function statistics(curves,j){
   const grid=[...new Set(curves.flatMap(c=>c[0]))].sort((a,b)=>a-b);
   const pos=curves.map(()=>0),avg=[],upper=[],lower=[];
@@ -14,7 +26,8 @@ function statistics(curves,j){
     const m=mean(values),std=Math.sqrt(mean(values.map(v=>(v-m)**2)));
     avg.push(m);upper.push(m==null?null:m+std);lower.push(m==null?null:m-std);
   }
-  return {grid,avg,upper,lower,score:mean(curves.map(c=>c[j].filter(finite).at(-1)).filter(finite))};
+  const isolated=avg.flatMap((v,i)=>finite(v)&&!finite(avg[i-1])&&!finite(avg[i+1])?[i]:[]);
+  return {grid,avg,upper,lower,isolated,score:mean(curves.map(c=>c[j].filter(finite).at(-1)).filter(finite))};
 }
 function curveSeries(data,i){
   const series=data.map(({e,name,color,stroke,runs})=>({id:e.id,name,color,stroke,...statistics(runs.map(r=>r.curve),i+1)}));
@@ -31,9 +44,19 @@ function plotlyStroke(s,fallbackWidth){
     dash:dash[stroke?.type]||'solid'};
 }
 function convergence(data,traces,layout,model){
+  const mode=$('mssMode').value;
+  let extra=0,missing=0;
+  data=data.map(item=>({...item,runs:item.runs.map(run=>{
+    const curve=curveFor(run,mode);
+    extra+=curve[0].length-run.curve[0].length;
+    if(item.e.mss[1]>item.e.mss[0]&&!run.mss_curve)missing++;
+    return {...run,curve};
+  })}));
   const panels=[curveSeries(data,0),curveSeries(data,1)];
   const caption=data.reduce((a,s)=>a+s.runs.length,0)+' runs · '+($('band').checked?'平均值 ± 1 個標準差':'平均值')+
-    (data.some(s=>s.runs.some(r=>r.curve[0].length===1))?' · 僅保存最後一次評估的結果以單點顯示':'');
+    (extra?' · MSS '+(mode==='gap'?'留白':'補回')+' '+extra.toLocaleString()+' 筆':'')+
+    (missing&&mode!=='archive'?' · '+missing+' 個 run 沒有可補的 MSS 紀錄，沿用 Archive':'')+
+    (data.some(s=>s.runs.some(r=>r.curve[1].filter(finite).length===1))?' · 僅有一次有效評估的結果以單點顯示':'');
   if(model){
     Object.assign(model,{kind:'convergence',panels,ranked:$('sort').value==='rank'});
     return caption;
@@ -53,13 +76,21 @@ function convergence(data,traces,layout,model){
     layout[legend]={x:domains[i][1],y:i?ydomains[i][1]:ydomains[i][0],xanchor:'right',yanchor:i?'top':'bottom',maxheight:.42,font:{size:11},bgcolor:'rgba(255,255,255,.76)'};
     layout.showlegend=$('legend').checked;
     for(const s of series){
-      const common={xaxis,yaxis,x:s.grid,legendgroup:metric+s.id,legend,name:s.name,type:'scatter'};
+      const common={xaxis,yaxis,x:s.grid,legendgroup:metric+s.id,legend,name:s.name,type:'scatter',connectgaps:false};
       if(s.upper&&s.grid.length>1){
-        const shade={...common,hoverinfo:'skip',mode:'lines',line:{width:0},showlegend:false};
-        traces.push({...shade,y:s.upper},{...shade,y:s.lower,fill:'tonexty',fillcolor:'rgba('+s.color.slice(1).match(/../g).map(x=>parseInt(x,16)).join(',')+',0.12)'});
+        // Plotly fills across nulls with tonexty, so split the band into real segments.
+        for(let start=0,end;start<s.avg.length;start=end+1){
+          end=start;
+          while(finite(s.avg[end]))end++;
+          if(end-start<2)continue;
+          const shade={...common,x:s.grid.slice(start,end),hoverinfo:'skip',mode:'lines',line:{width:0},showlegend:false};
+          traces.push({...shade,y:s.upper.slice(start,end)},{...shade,y:s.lower.slice(start,end),fill:'tonexty',fillcolor:'rgba('+s.color.slice(1).match(/../g).map(x=>parseInt(x,16)).join(',')+',0.12)'});
+        }
       }
-      traces.push({...common,y:s.avg,mode:s.grid.length>1&&s.stroke.type!=='none'?'lines':'markers',
-        line:plotlyStroke(s,2),opacity:s.stroke.alpha,marker:{size:8,color:s.color},
+      const dots=s.stroke.type==='none'||s.avg.filter(finite).length===1;
+      const size=!dots&&s.isolated.length?s.grid.map((_,j)=>s.isolated.includes(j)?8:0):8;
+      traces.push({...common,y:s.avg,mode:dots?'markers':s.isolated.length?'lines+markers':'lines',
+        line:plotlyStroke(s,2),opacity:s.stroke.alpha,marker:{size,color:s.color},
         hovertemplate:'#Evals %{x}<br>'+metric+' %{y:.6f}<extra>'+s.name+'</extra>'});
     }
   }

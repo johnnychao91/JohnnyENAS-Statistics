@@ -248,7 +248,7 @@ async function startPlot(prev){
   const cv=activePage==='convergence',val=activePage==='validation';
   $('title').textContent=val?'驗證 Front':cv?'HV／IGD 收斂曲線':'搜尋 Front';
   $('frontControls').hidden=$('only').hidden=cv;$('valAxes').hidden=$('ref').hidden=!val;
-  $('searchAxes').hidden=val||cv;$('sigma').hidden=$('order').hidden=!cv;
+  $('searchAxes').hidden=val||cv;$('mssControl').hidden=$('sigma').hidden=$('order').hidden=!cv;
   $('download').disabled=true;$('caption').textContent='';
   $('workspace').inert=true;$('redraw').disabled=true;
   $('feedback').textContent='載入 '+ds+' 實驗清單…';
