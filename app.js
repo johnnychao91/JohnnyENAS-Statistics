@@ -9,7 +9,7 @@ const memory={
 // Keep the cookie small. Selections, free text and styles stay in browser storage.
 const cookiePath=new URL('.',location.href).pathname;
 const cookieScope='; Path='+cookiePath+'; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');
-const viewFields=['dataset','engine','format','dimension','scale','sort','legend','band','pareto','ideal','front','mssMode'];
+const viewFields=['dataset','engine','format','dimension','scale','sort','legend','band','pareto','ideal','front','mssMode','testValue'];
 function readView(){
   try{
     const entry=document.cookie.split('; ').find(c=>c.startsWith(cookieName+'='));
@@ -81,7 +81,7 @@ function api(action,q) {
 function route() {
   if(!secret)return;
   const nav=Array.from(document.querySelectorAll('nav a'));
-  const current=nav.find(a=>a.hash===location.hash)||nav[3];
+  const current=nav.find(a=>a.hash===location.hash)||nav.find(a=>a.hash==='#correlation');
   nav.forEach(a=>{
     a.classList.toggle('active',a===current);
     if(a===current)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');

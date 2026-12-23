@@ -2,7 +2,9 @@
 
 [開啟展示網站](https://johnnychao91.github.io/JohnnyENAS-Statistics/)
 
-展示 NAS101 與 NAS201 的驗證 Front、搜尋 Front、HV／IGD 收斂曲線與指標相關係數。請使用近期版本的瀏覽器，輸入展示者提供的密碼。資料為靜態快照，所有互動計算都在瀏覽器執行。
+展示 NAS101 與 NAS201 的驗證 Front、搜尋 Front、HV／IGD 收斂曲線、統計檢定與指標相關係數。請使用近期版本的瀏覽器，輸入展示者提供的密碼。資料為靜態快照，所有互動計算都在瀏覽器執行。
+
+[統計檢定](https://johnnychao91.github.io/JohnnyENAS-Statistics/#tests) 使用各實驗勾選的 run 最終 HV、IGD，分別做雙尾等變異獨立樣本 t 檢定。依原報告使用 0.05 除以實驗數為門檻。點選儲存格可核對兩邊的 seed、p 值與效果大小。
 
 前三個圖表頁面預設使用 Matplotlib。首次開啟時，瀏覽器會從 jsDelivr 載入 Pyodide 0.29.3 與繪圖套件。可拖曳平移、滾輪縮放或雙擊還原視野。若套件無法載入，頁面會切換到 Plotly，也可以自行選擇繪圖引擎。
 

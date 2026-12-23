@@ -85,7 +85,7 @@ function list(){
     };
     lbl.append(box,names[e.id]||titleOf(e));info.append(desc,wrap);
     row.append(lbl,el('small',details(e)+' · '+e.id.slice(0,5)),info);
-    if(activePage==='convergence'&&!e.curve)row.append(el('small','無可核對的 HV／IGD 歷程'));
+    if((activePage==='convergence'||activePage==='tests')&&!e.curve)row.append(el('small','無可核對的 HV／IGD 歷程'));
     return row;
   });
   $('variants').replaceChildren(...(rows.length?rows:[el('p','找不到符合條件的實驗。')]));
@@ -201,7 +201,7 @@ function currentPlot(){
     const runs=state.runs[e.id];
     if(runs?.size&&runs.size<e.seeds.length)saved.seeds[e.id]=[...runs].map(i=>e.seeds[i]);
   }
-  saved[activePage]=$('run').value;
+  if(activePage!=='tests')saved[activePage]=$('run').value;
   if(activePage==='search'){
     saved.axes=['x','y','z'].map(id=>$(id).value);
     saved.extra=[...optionalAxes];
@@ -251,6 +251,10 @@ function restorePlot(items,saved){
 }
 async function startPlot(prev){
   const ds=$('dataset').value,request=++state.revision;
+  const testing=activePage==='tests';
+  $('view').hidden=testing;$('tests').hidden=!testing;
+  $('redraw').textContent=testing?'重新計算':'重新繪製';
+  if(testing)experimentTests.clear('載入 '+ds+' 實驗清單…');
   const cv=activePage==='convergence',val=activePage==='validation';
   $('title').textContent=val?'驗證 Front':cv?'HV／IGD 收斂曲線':'搜尋 Front';
   $('frontControls').hidden=$('only').hidden=cv;$('valAxes').hidden=$('ref').hidden=!val;
@@ -264,14 +268,19 @@ async function startPlot(prev){
     if(request!==state.revision||activePage==='correlation')return;
     await loadReferences(ds);
   }
-  catch(e){$('feedback').textContent='讀取失敗，請重新載入。';throw e}
+  catch(e){
+    if(request!==state.revision)return;
+    $('feedback').textContent='讀取失敗，請重新載入。';
+    if(testing)experimentTests.clear($('feedback').textContent);
+    throw e;
+  }
   finally{if(request===state.revision){$('workspace').inert=false;$('redraw').disabled=false}}
   if(request!==state.revision||activePage==='correlation')return;
   state.index=index;
   const changed=prevDataset!==ds;prevDataset=ds;
   const saved=state.datasets[ds]??=memory.get('plot/'+ds,{});
   if(changed)restorePlot(index.experiments,saved);
-  if(changed||prev!==activePage){
+  if(!testing&&(changed||prev!==activePage)){
     const run=saved[activePage];
     $('run').dataset.preferred=run==='all'||/^\d+$/.test(run)?run:cv?'all':'0';
   }
@@ -430,7 +439,7 @@ function setup(items){
   return ['x','y','z'].slice(0,Number(dim)).map(id=>$(id).value);
 }
 function resize(){
-  if(window.Plotly&&$('chart').data&&!$('charts').hidden)Plotly.Plots.resize($('chart'));
+  if(window.Plotly&&$('chart').data&&!$('charts').hidden&&!$('view').hidden)Plotly.Plots.resize($('chart'));
 }
 $('dataset').onchange=()=>startPlot(activePage).catch(e=>message(e.message));
 $('group').onchange=groupChanged;
@@ -459,7 +468,11 @@ $('reset').onclick=()=>{
   memory.set('lineSettings',lineSettings);
   memory.set('colors',colors);memory.set('names',names);list();redraw();
 };
-$('engine').onchange=$('controls').onchange=$('frontControls').onchange=$('redraw').onclick=()=>redraw();
+$('engine').onchange=$('controls').onchange=$('frontControls').onchange=()=>redraw();
+$('redraw').onclick=()=>{
+  if(prevDataset!==$('dataset').value)return startPlot(activePage).catch(e=>message(e.message));
+  redraw();
+};
 valButtons.forEach((b,i)=>b.onclick=()=>{state.dimension=i;redraw()});
 document.addEventListener('fullscreenchange',resize);
 new ResizeObserver(()=>{

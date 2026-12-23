@@ -72,6 +72,28 @@ pre{overflow:auto;font-size:12px}
 .variant summary{display:list-item}.seeds{display:flex;flex-wrap:wrap;gap:9px;padding:5px}.seeds label{font-size:12px}
 .topbar{padding:10px 14px;gap:15px}#counter,#caption,#feedback{font-size:13px;color:#466e65}
 #redraw{margin-left:auto}
+#tests {min-width:0}
+#testSummary {margin:10px 0 4px;color:#215d51;font-weight:600}
+#testProgress {width:100%;height:7px}
+#testMethod p {font-size:13px;line-height:1.65;margin:5px 0}
+#testMatrices section {margin-top:12px}
+#testMatrices .section-head {margin-bottom:10px}
+#testMatrices .corr-legend {flex-wrap:wrap;color:#34584f}
+#testMatrices .testLegend {margin:14px 2px 0;font-size:13px}
+.testLegend b {width:20px;height:12px;border:2px solid #16453d;margin-left:8px}
+#testMatrices .corr-scroll {max-height:70vh}
+#testMatrices th {min-width:100px;max-width:210px;white-space:normal;overflow-wrap:anywhere}
+#testMatrices thead th {position:sticky;top:0;z-index:2}
+#testMatrices thead th:first-child {z-index:3}
+#testMatrices tbody th {padding:5px 6px 5px 10px;min-width:113px}
+#testMatrices tbody th small {margin-top:2px;color:#527167}
+#testMatrices td {min-width:85px;vertical-align:middle}
+#testMatrices td[tabindex] {cursor:pointer}
+#testMatrices td:hover {outline:none}
+#testMatrices td[tabindex]:hover {text-decoration:underline}
+#testMatrices td:is(:focus-visible,.inspected) {outline:2px dashed #194e9d;outline-offset:-4px}
+.testDetail {font-size:13px;margin-top:10px;color:#234c43;overflow-wrap:anywhere}
+.testDetail div {margin-top:3px;font-variant-numeric:tabular-nums}
 #controls,#frontControls,#styles{margin:12px 0}#controls{gap:12px}
 #searchAxes:has(#norm:not([hidden])){flex:1 1 100%;min-width:0}
 #axisScales{flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px}

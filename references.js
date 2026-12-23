@@ -88,11 +88,11 @@ async function loadReferences(ds,refresh=false) {
   refEntries=[];
   $('refBatch').disabled=$('clearRefs').disabled=true;
   $('refBatch').onchange=$('clearRefs').onclick=null;
-  $('referencePanel').hidden=page==='convergence';
+  $('referencePanel').hidden=page==='convergence'||page==='tests';
   $('refIdeal').hidden=page!=='validation';
   $('refIdealBox').checked=$('ideal').checked;
   $('refOptions').replaceChildren();$('refCount').textContent='';
-  if(page==='convergence')return;
+  if($('referencePanel').hidden)return;
   $('refNote').textContent='正在讀取參考清單…';
   try {
     if(refresh)for(const key of files.keys())if(key.startsWith('references/'+ds+'/'))files.delete(key);

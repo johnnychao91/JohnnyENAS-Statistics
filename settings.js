@@ -84,7 +84,8 @@ const settingsTransfer=(()=>{
     const {view,preferences,panels,chart}=doc;
     // Older exports only contained archive curves. Preserve their original view.
     if(object(view)&&!Object.hasOwn(view,'mssMode'))view.mssMode='archive';
-    if(!object(view)||!['#validation','#search','#convergence','#correlation'].includes(view.page)||
+    if(object(view)&&!Object.hasOwn(view,'testValue'))view.testValue='p';
+    if(!object(view)||!['#validation','#search','#convergence','#tests','#correlation'].includes(view.page)||
        !Number.isInteger(view.val)||!valKeys[view.val]||!bool(view.closed)||!bool(view.styles)||
        Object.keys(view).some(k=>!['page','val','closed','styles',...viewFields].includes(k))||
        !viewFields.every(k=>$(k).type==='checkbox'?bool(view[k]):validOption(k,view[k])))
@@ -136,7 +137,7 @@ const settingsTransfer=(()=>{
       }
     }
   }
-  // A reload recreates all four pages from their normal preference loaders.
+  // A reload recreates the pages from their normal preference loaders.
   // Only the active layout and camera need a one-time handoff.
   let resume;
   try{

@@ -331,6 +331,14 @@ async function redraw({keepEditor=false}={}){
   finishPan??=enablePanZoom($('chart'));
   finishPan();
   const rev=++state.revision, cv=activePage==='convergence',items=selected();
+  if(activePage==='tests'){
+    legendObserver?.disconnect();
+    figures.reset();
+    if(window.Plotly&&$('chart').data)Plotly.purge($('chart'));
+    settingsTransfer.restorePanels();
+    $('counter').textContent='已選 '+items.length+' / '+state.index.experiments.length+' 個實驗';
+    return experimentTests.render(items,rev);
+  }
   const search=setup(items),refs=referenceStyles(),styles=styleRows(items,refs,keepEditor);
   settingsTransfer.restorePanels();
   const keys=activePage==='validation'?valKeys[state.dimension]:search;

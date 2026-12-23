@@ -4,12 +4,13 @@
 <meta name="robots" content="noindex,nofollow">
 <title>JohnnyENAS 實驗統計</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=drag1"><link rel="stylesheet" href="./correlation.css">
+<link rel="stylesheet" href="./style.css?v=tests1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
-<script src="./app.js?v=mss1" defer></script><script src="./references.js?v=prefs1" defer></script>
+<script src="./app.js?v=tests1" defer></script><script src="./references.js?v=tests1" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=psgroups1" defer></script><script src="./figure.js?v=mss1" defer></script><script src="./graphs.js?v=mss1" defer></script>
-<script src="./settings.js?v=mss1" defer></script>
+<script src="./plots.js?v=tests1" defer></script><script src="./figure.js?v=mss1" defer></script><script src="./graphs.js?v=tests1" defer></script>
+<script src="./ttest.js?v=tests1" defer></script><script src="./tests.js?v=tests1" defer></script>
+<script src="./settings.js?v=tests1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -27,7 +28,7 @@
 </div>
 <div id="site" hidden>
 <header><strong>JohnnyENAS <span>實驗統計</span></strong><nav aria-label="工作區">
-<a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#correlation">指標相關係數</a>
+<a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#tests">統計檢定</a><a href="#correlation">指標相關係數</a>
 </nav><div class="row"><button id="copySettings" aria-haspopup="dialog">複製設定</button><button id="lock">鎖定</button></div></header>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
   <div class="section-head"><h2 id="settingsTitle">複製設定</h2><button id="closeSettings" aria-label="關閉">×</button></div>
@@ -134,6 +135,27 @@
   </details>
 </section>
 </aside>
+<div id="tests" hidden>
+  <section>
+    <div class="section-head">
+      <h1>統計檢定</h1>
+      <div class="row">
+        <label class="inline">矩陣數值<select id="testValue"><option value="p">p 值</option><option value="d">Cohen’s d</option></select></label>
+        <button id="testCsv" disabled>匯出數值 CSV</button><button id="testTxt" disabled>下載檢定報告</button>
+      </div>
+    </div>
+    <div id="testSummary" role="status"></div>
+    <progress id="testProgress" hidden></progress>
+    <details id="testMethod">
+      <summary>檢定方式與判讀</summary>
+      <p>每個 run 取驗證 Archive 最後一次的 HV 和 IGD。兩個實驗各自使用左側勾選的 seed，同名 seed 也視為獨立樣本。缺少最終分數的 run 會排除。</p>
+      <p>沿用原報告的雙尾 Student t 檢定，假設兩組變異數相等。每項指標的 α 為 0.05 除以有分數的實驗數。表格顯示原始 p 值，以未四捨五入的數值判定 p ≤ α。</p>
+      <p>欄名下方是平均值 ± 母體標準差。Cohen’s d 沿用原報告，以平均差的絕對值除以兩組母體變異數平均的平方根。d 達 0.2、0.5、0.8 分別代表小、中、大效果。</p>
+      <p>底色表示左側實驗相較上方實驗的平均表現和效果大小，粗框表示達顯著。點選任一格可核對數值及 seed。</p>
+    </details>
+  </section>
+  <div id="testMatrices"></div>
+</div>
 <section id="view">
   <div class="section-head"><h1 id="title"></h1><div class="row">
     <select id="engine" aria-label="繪圖引擎"><option value="mpl">Matplotlib</option><option value="plotly">Plotly</option></select>
