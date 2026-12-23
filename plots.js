@@ -22,10 +22,10 @@ function options(id,vals,preferred,placeholder){
 }
 function sorted(a){return Array.from(new Set(a)).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}))}
 function titleOf(e){
-  const m=e.mss.some(Boolean), bp=e.bp.some(Boolean), g=$('group').value;
-  if(g.endsWith('_BP'))return 'BP區間 '+e.bp.join(' → ');
+  const m=e.mss.some(Boolean), ps=e.ps ?? e.bp ?? [0,0], g=$('group').value;
+  if(g.includes('_LW_PS_') || g.endsWith('_BP') || g.endsWith('_PS'))return 'PS區間 '+ps.join(' → ');
   if(g.endsWith('_MSS'))return 'MSS區間 '+e.mss.join(' → ')+(e.limit?'':' · 無限制');
-  return e.algorithm+(bp?' · BP '+e.bp.join(' → '):m?' · MSS '+e.mss.join(' → '):'');
+  return e.algorithm+(ps.some(Boolean)?' · PS（'+(e.ps_mode ?? 'BP')+'） '+ps.join(' → '):m?' · MSS '+e.mss.join(' → '):'');
 }
 function details(e){
   return [e.algorithm,e.mode,'pop '+e.pop,e.metrics.join(' / '),e.lw.length?'LW '+e.lw.join(' / '):'',e.lw.length?'elite '+e.elite+' · '+e.strategy:'',e.seeds.length+' runs × '+e.budget].filter(Boolean).join(' · ');
@@ -218,7 +218,13 @@ function savePlot(){
 }
 function restorePlot(items,saved){
   const groups=sorted(items.flatMap(e=>e.groups));
-  options('group',['',...groups],saved.group??groups[0],'所有實驗');
+  // Retain selections from the original BP group after its rename in the console.
+  const group=saved.group==='101_LW_BP'&&!groups.includes(saved.group)&&groups.includes('V1_101_LW_BP')
+    ?'V1_101_LW_BP':saved.group;
+  options('group',['',...groups],group??groups[0],'所有實驗');
+  for(const opt of $('group').options){
+    if(opt.value)opt.textContent=opt.value+'（'+items.filter(e=>e.groups.includes(opt.value)).length+' 個實驗）';
+  }
   options('mode',['',...sorted(items.map(e=>e.mode))],saved.mode,'所有版本');
   options('algorithm',['',...sorted(items.map(e=>e.algorithm))],saved.algorithm,'所有演算法');
   $('keyword').value=typeof saved.keyword==='string'?saved.keyword:'';
