@@ -104,7 +104,7 @@ function seriesStroke(item,mode,key){
   if(mode==='2'){
     const r=item.source;
     if(r&&(r.space==='validation'||r.projection!==null||r.metrics.length>1))return;
-    if(!ref&&!$('pareto').checked&&$('front').value==='archive')return;
+    if(!ref&&(showEvaluations()||!$('pareto').checked&&$('front').value==='archive'))return;
   }
   const saved=lineSettings[key];
   const defaults={type:ref?'dashed':'solid',width:ref||mode==='curve'?1.6:.85,
@@ -259,6 +259,7 @@ async function startPlot(prev){
   const cv=activePage==='convergence',val=activePage==='validation';
   $('title').textContent=val?'驗證 Front':cv?'HV／IGD 收斂曲線':'搜尋 Front';
   $('frontControls').hidden=$('only').hidden=cv;$('valAxes').hidden=$('ref').hidden=!val;
+  $('historyControl').hidden=!(val||activePage==='search');
   $('searchAxes').hidden=val||cv;$('mssControl').hidden=$('sigma').hidden=$('order').hidden=!cv;
   $('download').disabled=true;$('caption').textContent='';
   $('workspace').inert=true;$('redraw').disabled=true;
@@ -413,7 +414,13 @@ $('resetScales').onclick=()=>{
   for(const label of $('axisScales').children)axisModes.delete(label.dataset.key);
   redraw();
 };
+function showEvaluations(){
+  return (activePage==='validation'||activePage==='search')&&!$('allArchitectures').disabled&&$('allArchitectures').checked;
+}
 function setup(items){
+  $('allArchitectures').disabled=!items.length;
+  $('front').disabled=$('pareto').disabled=showEvaluations();
+  $('only').hidden=activePage==='convergence'||showEvaluations();
   $('front').options[1].disabled=!items.some(e=>e.last);
   if($('front').options[1].disabled)$('front').value='archive';
   const refs=activeReferences();

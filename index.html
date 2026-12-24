@@ -7,12 +7,12 @@
 <link rel="stylesheet" href="./style.css?v=refSources1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
 <link rel="stylesheet" href="./simulation.css?v=sim1">
-<script src="./app.js?v=sim1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=searchLegend1" defer></script>
+<script src="./app.js?v=history1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=searchLegend1" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=sim1" defer></script><script src="./figure.js?v=best1" defer></script><script src="./graphs.js?v=searchLegend1" defer></script>
+<script src="./plots.js?v=history1" defer></script><script src="./figure.js?v=best1" defer></script><script src="./evaluations.js?v=history1" defer></script><script src="./graphs.js?v=history1" defer></script>
 <script src="./ttest.js?v=tests1" defer></script><script src="./tests.js?v=tests1" defer></script>
 <script src="./simulation.js?v=sim1" defer></script><script src="./simulation-view.js?v=sim1" defer></script>
-<script src="./settings.js?v=sim1" defer></script>
+<script src="./settings.js?v=history1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -251,6 +251,7 @@
     <label class="inline" id="ref"><input id="ideal" type="checkbox" checked>理想 Front</label>
     <label class="inline" id="sigma"><input id="band" type="checkbox" checked>平均值 ± 1 個標準差</label>
     <label class="inline"><input id="legend" type="checkbox" checked>顯示圖例</label>
+    <label class="inline" id="historyControl" hidden title="顯示所選實驗與 run 的全部評估，包含重複架構。參考 Front 保持原樣。"><input id="allArchitectures" type="checkbox">顯示所有架構</label>
     <label id="order" class="inline">圖例排序<select id="sort"><option value="rank">依最終分數</option><option value="name">依名稱</option><option value="none">依勾選順序</option></select></label>
   </div>
   <div class="row" id="frontControls">

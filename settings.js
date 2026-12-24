@@ -87,6 +87,7 @@ const settingsTransfer=(()=>{
     // Older exports only contained archive curves. Preserve their original view.
     if(object(view)&&!Object.hasOwn(view,'mssMode'))view.mssMode='archive';
     if(object(view)&&!Object.hasOwn(view,'testValue'))view.testValue='p';
+    if(object(view)&&!Object.hasOwn(view,'allArchitectures'))view.allArchitectures=false;
     if(!object(view)||!['#validation','#search','#convergence','#tests','#correlation','#simulation'].includes(view.page)||
        !Number.isInteger(view.val)||!valKeys[view.val]||!bool(view.closed)||!bool(view.styles)||
        Object.keys(view).some(k=>!['page','val','closed','styles',...viewFields].includes(k))||
