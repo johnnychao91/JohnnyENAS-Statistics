@@ -34,7 +34,9 @@ function refreshReferenceCount() {
     panel.querySelector('.ref-selected').textContent=count?' · 已選 '+count:'';
   }
   $('refNote').textContent=$('front').value==='last_gen'?'參考資料只套用於菁英 archive。':
-    runChoices.modes.has($('run').value)?'依各實驗選出的 run 顯示參考點，相同 seed 只畫一次。':
+    runChoices.modes.has($('run').value)?(activePage==='validation'?
+      '優先對應實驗選出的 seed。沒有有效實驗分數時，各參考 Front 依 Benchmark 的 Error 與 FLOPs 獨立評選 run。':
+      '依各實驗選出的 run 顯示參考點，相同 seed 只畫一次。'):
     '依 Run 位置對應 seed，缺少快取不補算。';
 }
 function renderReferences(entries) {
@@ -135,8 +137,65 @@ $('refreshRefs').onclick=async()=>{
 $('refIdealBox').onchange=()=>{$('ideal').checked=$('refIdealBox').checked;redraw()};
 $('ideal').onchange=()=>{$('refIdealBox').checked=$('ideal').checked};
 
+// Full Benchmark ranges in [FLOPs, error]. NAS101 uses fractions internally,
+// NAS201 uses percentages. Never derive the bounds from a selected seed.
+const validationBounds={
+  NAS101:[37.0985,7335.1875,.0568,.9002],
+  'NAS201-C10':[7.78305,220.11969,5.63,90],
+  'NAS201-C100':[7.7889,220.12554,26.49,99],
+  'NAS201-IN16':[1.9534,55.03756,52.69,99.17]
+};
+function referenceScores(ds,columns,ideal){
+  const points=project({validation:columns},valKeys[0],true,true,false);
+  if(!points.length||!validationBounds[ds])return null;
+  const [xmin,xmax,ymin,ymax]=validationBounds[ds],legacy=ds==='NAS101';
+  // Match NumPy's rounding at the legacy notebook's six-decimal boundaries.
+  function round6(v){
+    const n=v*1e6,lo=Math.floor(n);
+    return (n-lo===.5&&lo%2===0?lo:Math.round(n))/1e6;
+  }
+  const raw=([x,y])=>[x,legacy?Math.round(y*100)/1e4:y];
+  function normalize(point){
+    const [x,y]=raw(point);
+    const scaled=[(x-xmin)/(xmax-xmin),(y-ymin)/(ymax-ymin)];
+    return legacy?scaled.map(round6):scaled;
+  }
+  const scaled=points.map(normalize);
+  // NAS101 uses raw HV divided by the reference box. NAS201 uses scaled HV.
+  const [right,top]=legacy?[xmax+1e-4,ymax+1e-4]:[1.05,1.05];
+  const edge=legacy?points.map(raw):scaled;
+  let hv=0;
+  for(const [i,[x,y]] of edge.entries())hv+=((edge[i+1]?.[0]??right)-x)*(top-y);
+  if(legacy)hv=round6(hv/(right*top));
+  let igd=null;
+  if(ideal?.length){
+    let total=0;
+    for(const point of ideal){
+      const [x,y]=normalize(point);
+      let best=Infinity;
+      for(const [a,b] of scaled)best=Math.min(best,(a-x)**2+(b-y)**2);
+      total+=Math.sqrt(best);
+    }
+    igd=total/ideal.length;
+  }
+  return {hv,igd};
+}
+const referenceScoreCache=new WeakMap();
+function rankedReferenceSeed(ds,records,seeds,position,ideal){
+  // A reference has one final snapshot per seed. Use the experiment picker
+  // for the same median, direction and tie rules, preserving the actual row ID.
+  const choices=records.map(row=>{
+    if(row.seed!==seeds[row.id])return {};
+    if(!referenceScoreCache.has(row))referenceScoreCache.set(row,referenceScores(ds,row.columns,ideal));
+    const score=referenceScoreCache.get(row);
+    return score?{seed:row.seed,curve:[null,[score.hv],[score.igd]]}:{};
+  });
+  return runChoices.select(choices,new Set(choices.keys()),position)[0]?.seed;
+}
+
 async function referenceLines(ds,refs,keys,position,selectedSeeds) {
   const lines=[],warnings=[],legend=[];
+  const benchmarkFront=state.index.ideal[0];
   for(const {source:r,ideal,name:label,color,stroke} of refs){
     if(ideal){
       const pts=state.index.ideal[state.dimension].slice().sort((a,b)=>a[0]-b[0]);
@@ -147,14 +206,20 @@ async function referenceLines(ds,refs,keys,position,selectedSeeds) {
     const name=referenceSource(r)+' · '+referenceName(r);
     const item={name:label,color,stroke,drawn:0};
     legend.push(item);
-    if(selectedSeeds?.size===0){warnings.push(name+' 需要勾選有最終分數的實驗');continue}
+    let seeds=selectedSeeds;
+    if(seeds?.size===0&&r.space!=='validation'){warnings.push(name+' 需要勾選有最終分數的實驗');continue}
     if(!keys.every(k=>r.axes.includes(k))){warnings.push(name+' 缺少所選座標');continue}
     let records;
     try {records=await readJSON('references/'+ds+'/'+r.file+'.bin')}
     catch {warnings.push(name+' 讀取失敗');continue}
+    if(seeds?.size===0){
+      const seed=rankedReferenceSeed(ds,records,r.seeds,position,benchmarkFront);
+      if(seed==null){warnings.push(name+' 缺少評選所需的驗證座標或理想前緣');continue}
+      seeds=new Set([seed]);
+    }
     const positions=[];
     for(const row of records){
-      const selected=selectedSeeds ? selectedSeeds.has(row.seed) : position==='all'||row.id===Number(position);
+      const selected=seeds ? seeds.has(row.seed) : position==='all'||row.id===Number(position);
       if(!selected)continue;
       if(row.seed!==r.seeds[row.id]||!keys.every(k=>row.columns[k]))continue;
       // Project the original front, without finding another Pareto set on the requested axes.
@@ -168,8 +233,8 @@ async function referenceLines(ds,refs,keys,position,selectedSeeds) {
       positions.push('#'+row.id);
       item.drawn++;
     }
-    if(selectedSeeds&&positions.length>1)item.name=label+' · '+positions.join('、');
-    const missing=(selectedSeeds?.size??(position==='all'?r.seeds.length:1))-item.drawn;
+    if(seeds&&positions.length>1)item.name=label+' · '+positions.join('、');
+    const missing=(seeds?.size??(position==='all'?r.seeds.length:1))-item.drawn;
     if(missing)warnings.push(name+' 有 '+missing+' 個 run 缺少參考點');
   }
   return {lines,warnings,legend};
