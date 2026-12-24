@@ -113,7 +113,7 @@ async function loadReferences(ds,refresh=false) {
   refEntries=[];
   $('refBatch').disabled=$('clearRefs').disabled=true;
   $('refBatch').onchange=$('clearRefs').onclick=null;
-  $('referencePanel').hidden=page==='convergence'||page==='tests';
+  $('referencePanel').hidden=['convergence','tests','evolution'].includes(page);
   $('refIdeal').hidden=page!=='validation';
   $('refIdealBox').checked=$('ideal').checked;
   $('refOptions').replaceChildren();$('refCount').textContent='';

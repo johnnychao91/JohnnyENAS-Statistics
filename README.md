@@ -2,7 +2,9 @@
 
 [開啟展示網站](https://johnnychao91.github.io/JohnnyENAS-Statistics/)
 
-展示 NAS101 與 NAS201 的驗證 Front、搜尋 Front、HV／IGD 收斂曲線、統計檢定與指標相關係數。請使用近期版本的瀏覽器，輸入展示者提供的密碼。資料為靜態快照，所有互動計算都在瀏覽器執行。
+展示 NAS101 與 NAS201 的驗證 Front、搜尋 Front、HV／IGD 收斂曲線、統計檢定、演化過程與指標相關係數。請使用近期版本的瀏覽器，輸入展示者提供的密碼。資料為靜態快照，所有互動計算都在瀏覽器執行。
+
+[演化過程](https://johnnychao91.github.io/JohnnyENAS-Statistics/#evolution) 沿用實驗清單。先勾選實驗和 seed，再選擇一個 run 播放、跳到指定世代或統計區間內的連線與操作次數。展示版只載入精簡架構和世代。載入相符的本機 JSONL 或 JSONL.gz 可查看詳細分數與排名，檔案只在瀏覽器中讀取。
 
 [父代挑選模擬](https://johnnychao91.github.io/JohnnyENAS-Statistics/#simulation) 在 5,000 個合成架構上展示 Original 和七種特殊父代挑選方法。拖曳進度查看當代或累積分布，選取配對核對父代與子代。模擬與真實實驗資料分開。
 

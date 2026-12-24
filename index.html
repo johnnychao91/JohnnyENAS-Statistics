@@ -7,12 +7,14 @@
 <link rel="stylesheet" href="./style.css?v=refSources1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
 <link rel="stylesheet" href="./simulation.css?v=sim1">
-<script src="./app.js?v=history1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=searchLegend1" defer></script>
+<link rel="stylesheet" href="./evolution.css?v=1">
+<script src="./app.js?v=evolution2" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=evolution2" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=overlay1" defer></script><script src="./figure.js?v=overlay1" defer></script><script src="./evaluations.js?v=history1" defer></script><script src="./graphs.js?v=overlay1" defer></script>
+<script src="./plots.js?v=evolution2" defer></script><script src="./figure.js?v=overlay1" defer></script><script src="./evaluations.js?v=history1" defer></script><script src="./graphs.js?v=evolution2" defer></script>
 <script src="./ttest.js?v=tests1" defer></script><script src="./tests.js?v=tests1" defer></script>
 <script src="./simulation.js?v=sim1" defer></script><script src="./simulation-view.js?v=sim1" defer></script>
-<script src="./settings.js?v=history1" defer></script>
+<script src="./evolution.js?v=1" defer></script><script src="./evolution-view.js?v=1" defer></script>
+<script src="./settings.js?v=evolution2" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -30,7 +32,7 @@
 </div>
 <div id="site" hidden>
 <header><strong>JohnnyENAS <span>實驗統計</span></strong><nav aria-label="工作區">
-<a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#tests">統計檢定</a><a href="#correlation">指標相關係數</a>
+<a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#tests">統計檢定</a><a href="#evolution">演化過程</a><a href="#correlation">指標相關係數</a>
 <a href="#simulation">父代挑選模擬</a>
 </nav><div class="row"><button id="copySettings" aria-haspopup="dialog">複製設定</button><button id="lock">鎖定</button></div></header>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
@@ -215,6 +217,58 @@
   </details>
 </section>
 </aside>
+<section id="evolution" aria-labelledby="evHeading" hidden>
+  <div class="section-head">
+    <h1 id="evHeading">演化過程</h1>
+    <div class="row">
+      <button id="evImport">載入本機 JSONL</button>
+      <input type="file" id="evFile" accept=".jsonl,.jsonl.gz,.gz" hidden>
+      <button id="evDetach" hidden>移除本機資料</button>
+    </div>
+  </div>
+  <div class="row ev-pickers">
+    <label>實驗<select id="evExperiment"></select></label>
+    <label>Run（清單位置）<select id="evRun"></select></label>
+    <label id="evMetricBox" hidden>LW 指標<select id="evMetric"></select></label>
+    <div class="row slim" role="group" aria-label="檢視模式">
+      <button id="evSingle" aria-pressed="true">單筆架構</button>
+      <button id="evRange" aria-pressed="false">區間統計</button>
+    </div>
+  </div>
+  <div id="evStatus" role="status"></div>
+  <div id="evContent" hidden>
+    <div class="ev-time">
+      <div class="section-head">
+        <div class="row slim" id="evOneTools">
+          <button id="evPlay" class="primary">播放</button>
+          <button id="evPrev" aria-label="上一筆">‹</button>
+          <button id="evNext" aria-label="下一筆">›</button>
+          <label class="inline">第<input type="number" id="evNumber" min="1" step="1" aria-label="第幾筆">筆</label>
+        </div>
+        <div class="row" id="evRangeTools" hidden>
+          <label class="inline">起點<input type="number" id="evStart" min="1" step="1"></label>
+          <label class="inline">終點<input type="number" id="evEnd" min="1" step="1"></label>
+          <button id="evEntire">全部範圍</button>
+        </div>
+        <label class="inline">跳到世代<select id="evGeneration" aria-label="跳到世代"></select></label>
+        <output id="evProgress"></output>
+      </div>
+      <div id="evTrack">
+        <div id="evSpan"></div>
+        <input id="evCursor" type="range" min="1" step="1" aria-label="評估位置">
+        <input id="evLeft" type="range" min="1" step="1" aria-label="區間起點" hidden>
+        <input id="evRight" type="range" min="1" step="1" aria-label="區間終點" hidden>
+      </div>
+      <div id="evTicks"></div>
+    </div>
+    <div id="evInfo"></div>
+    <div class="ev-figures">
+      <div><h2 id="evGraphTitle"></h2><div id="evGraph"></div></div>
+      <div><h2 id="evOpTitle"></h2><div id="evOps"></div></div>
+    </div>
+    <h2 id="evEdgeTitle"></h2><div id="evEdges"></div>
+  </div>
+</section>
 <div id="tests" hidden>
   <section>
     <div class="section-head">

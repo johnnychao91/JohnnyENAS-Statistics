@@ -49,6 +49,7 @@ const settingsTransfer=(()=>{
   function plot(p){
     return object(p)&&list(p.picks,id)&&record(p.seeds,id,v=>list(v,Number.isSafeInteger))&&
       ['algorithm','mode','group','keyword'].every(k=>text(p[k]))&&bool(p.filter)&&
+      (!('evolution' in p)||evolutionView.valid(p.evolution))&&
       ['search','validation','convergence'].every(k=>!(k in p)||runChoices.valid(p[k]))&&
       (!('axes' in p)||list(p.axes,k=>k===''||axis(k)))&&(!('extra' in p)||list(p.extra,axis))&&
       (!('modes' in p)||record(p.modes,axis,v=>validOption('scale',v)));
@@ -88,7 +89,7 @@ const settingsTransfer=(()=>{
     if(object(view)&&!Object.hasOwn(view,'mssMode'))view.mssMode='archive';
     if(object(view)&&!Object.hasOwn(view,'testValue'))view.testValue='p';
     if(object(view)&&!Object.hasOwn(view,'allArchitectures'))view.allArchitectures=false;
-    if(!object(view)||!['#validation','#search','#convergence','#tests','#correlation','#simulation'].includes(view.page)||
+    if(!object(view)||!['#validation','#search','#convergence','#tests','#evolution','#correlation','#simulation'].includes(view.page)||
        !Number.isInteger(view.val)||!valKeys[view.val]||!bool(view.closed)||!bool(view.styles)||
        Object.keys(view).some(k=>!['page','val','closed','styles',...viewFields].includes(k))||
        !viewFields.every(k=>$(k).type==='checkbox'?bool(view[k]):validOption(k,view[k])))
@@ -212,6 +213,7 @@ const settingsTransfer=(()=>{
   }
   $('copySettings').onclick=()=>{
     if(activePage==='simulation')simulationView.pause();
+    if(activePage==='evolution')evolutionView.pause();
     dialog.showModal();
     try{
       fill(JSON.stringify(snapshot()));

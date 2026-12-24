@@ -93,6 +93,7 @@ function route() {
   $('simulation').hidden=activePage!=='simulation';
   $('charts').hidden=activePage==='correlation'||activePage==='simulation';
   if(previous==='simulation')simulationView.pause();
+  if(previous==='evolution')evolutionView.pause();
   if($('charts').hidden){
     ++state.revision;
     if(activePage==='simulation')simulationView.show();

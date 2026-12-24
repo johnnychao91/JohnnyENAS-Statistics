@@ -202,7 +202,8 @@ function currentPlot(){
     const runs=state.runs[e.id];
     if(runs?.size&&runs.size<e.seeds.length)saved.seeds[e.id]=[...runs].map(i=>e.seeds[i]);
   }
-  if(activePage!=='tests')saved[activePage]=$('run').value;
+  if(activePage==='evolution')saved.evolution=evolutionView.snapshot();
+  else if(activePage!=='tests')saved[activePage]=$('run').value;
   if(activePage==='search'){
     saved.axes=['x','y','z'].map(id=>$(id).value);
     saved.extra=[...optionalAxes];
@@ -252,9 +253,10 @@ function restorePlot(items,saved){
 }
 async function startPlot(prev){
   const ds=$('dataset').value,request=++state.revision;
-  const testing=activePage==='tests';
-  $('view').hidden=testing;$('tests').hidden=!testing;
-  $('redraw').textContent=testing?'重新計算':'重新繪製';
+  const testing=activePage==='tests', tracing=activePage==='evolution';
+  $('view').hidden=testing||tracing;$('tests').hidden=!testing;$('evolution').hidden=!tracing;
+  $('redraw').textContent=testing?'重新計算':tracing?'重新載入':'重新繪製';
+  if(tracing)evolutionView.clear('載入 '+ds+' 實驗清單…');
   if(testing)experimentTests.clear('載入 '+ds+' 實驗清單…');
   const cv=activePage==='convergence',val=activePage==='validation';
   $('title').textContent=val?'驗證 Front':cv?'HV／IGD 收斂曲線':'搜尋 Front';
@@ -274,6 +276,7 @@ async function startPlot(prev){
     if(request!==state.revision)return;
     $('feedback').textContent='讀取失敗，請重新載入。';
     if(testing)experimentTests.clear($('feedback').textContent);
+    if(tracing)evolutionView.clear($('feedback').textContent);
     throw e;
   }
   finally{if(request===state.revision){$('workspace').inert=false;$('redraw').disabled=false}}
@@ -282,7 +285,8 @@ async function startPlot(prev){
   const changed=prevDataset!==ds;prevDataset=ds;
   const saved=state.datasets[ds]??=memory.get('plot/'+ds,{});
   if(changed)restorePlot(index.experiments,saved);
-  if(!testing&&(changed||prev!==activePage)){
+  if(tracing)evolutionView.restore(saved.evolution);
+  if(!testing&&!tracing&&(changed||prev!==activePage)){
     const run=saved[activePage];
     $('run').dataset.preferred=runChoices.valid(run)?run:cv?'all':'0';
   }
