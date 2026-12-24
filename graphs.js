@@ -370,9 +370,9 @@ async function redraw({keepEditor=false}={}){
       }));
       if(rev!==state.revision)return;
     }
-    const bestMode=runChoices.modes.get(run);
-    const bestSeeds=bestMode?new Set(data.flatMap(d=>d.runs.map(r=>r.seed))):null;
-    const referenceData=await referenceLines(ds,refs,keys,run,bestSeeds);
+    const scoreMode=runChoices.modes.get(run);
+    const selectedSeeds=scoreMode?new Set(data.flatMap(d=>d.runs.map(r=>r.seed))):null;
+    const referenceData=await referenceLines(ds,refs,keys,run,selectedSeeds);
     if(rev!==state.revision)return;
     progress.value++;
     const loadError=await library;
@@ -386,7 +386,7 @@ async function redraw({keepEditor=false}={}){
       if(rev!==state.revision)return;
     }
     const shown=data.filter(item=>item.runs.length);
-    const missingRun=bestMode?'勾選的 seed 沒有有效的最終驗證 '+(bestMode.column===1?'HV':'IGD')+' 分數。':
+    const missingRun=scoreMode?'勾選的 seed 沒有有效的最終驗證 '+(scoreMode.column===1?'HV':'IGD')+' 分數。':
       cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。';
     if(!shown.length&&!referenceData.lines.length)throw Error(referenceData.warnings.join('。')||missingRun);
     const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent),font:{size:16},x:.5},

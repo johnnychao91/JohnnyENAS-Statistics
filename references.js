@@ -27,7 +27,7 @@ function refreshReferenceCount() {
   const n=refEntries.filter(r=>r.selected).length;
   $('refCount').textContent=n?'· 已選 '+n:'';
   $('refNote').textContent=$('front').value==='last_gen'?'參考資料只套用於菁英 archive。':
-    runChoices.modes.has($('run').value)?'依各實驗最佳 run 的 seed 顯示參考點，相同 seed 只畫一次。':
+    runChoices.modes.has($('run').value)?'依各實驗選出的 run 顯示參考點，相同 seed 只畫一次。':
     '依 Run 位置對應 seed，缺少快取不補算。';
 }
 function renderReferences(entries) {
@@ -115,7 +115,7 @@ $('refreshRefs').onclick=async()=>{
 $('refIdealBox').onchange=()=>{$('ideal').checked=$('refIdealBox').checked;redraw()};
 $('ideal').onchange=()=>{$('refIdealBox').checked=$('ideal').checked};
 
-async function referenceLines(ds,refs,keys,position,bestSeeds) {
+async function referenceLines(ds,refs,keys,position,selectedSeeds) {
   const lines=[],warnings=[],legend=[];
   for(const {source:r,ideal,name:label,color,stroke} of refs){
     if(ideal){
@@ -127,14 +127,15 @@ async function referenceLines(ds,refs,keys,position,bestSeeds) {
     const name=referenceName(r);
     const item={name:label,color,stroke,drawn:0};
     legend.push(item);
-    if(bestSeeds?.size===0){warnings.push(name+' 需要勾選有最終分數的實驗');continue}
+    if(selectedSeeds?.size===0){warnings.push(name+' 需要勾選有最終分數的實驗');continue}
     if(!keys.every(k=>r.axes.includes(k))){warnings.push(name+' 缺少所選座標');continue}
     let records;
     try {records=await readJSON('references/'+ds+'/'+r.file+'.bin')}
     catch {warnings.push(name+' 讀取失敗');continue}
     const positions=[];
     for(const row of records){
-      if(bestSeeds?!bestSeeds.has(row.seed):position!=='all'&&row.id!==Number(position))continue;
+      const selected=selectedSeeds ? selectedSeeds.has(row.seed) : position==='all'||row.id===Number(position);
+      if(!selected)continue;
       if(row.seed!==r.seeds[row.id]||!keys.every(k=>row.columns[k]))continue;
       // Project the original front, without finding another Pareto set on the requested axes.
       const pts=row.columns[keys[0]].map((_,n)=>keys.map(k=>row.columns[k][n])).filter(p=>p.every(Number.isFinite));
@@ -147,8 +148,8 @@ async function referenceLines(ds,refs,keys,position,bestSeeds) {
       positions.push('#'+row.id);
       item.drawn++;
     }
-    if(bestSeeds&&positions.length>1)item.name=label+' · '+positions.join('、');
-    const missing=(bestSeeds?bestSeeds.size:position==='all'?r.seeds.length:1)-item.drawn;
+    if(selectedSeeds&&positions.length>1)item.name=label+' · '+positions.join('、');
+    const missing=(selectedSeeds?.size??(position==='all'?r.seeds.length:1))-item.drawn;
     if(missing)warnings.push(name+' 有 '+missing+' 個 run 缺少參考點');
   }
   return {lines,warnings,legend};

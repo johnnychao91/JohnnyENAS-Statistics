@@ -6,9 +6,9 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css?v=tests1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
-<script src="./app.js?v=tests1" defer></script><script src="./runs.js?v=best1" defer></script><script src="./references.js?v=best1" defer></script>
+<script src="./app.js?v=tests1" defer></script><script src="./runs.js?v=extremes1" defer></script><script src="./references.js?v=extremes1" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=best1" defer></script><script src="./figure.js?v=best1" defer></script><script src="./graphs.js?v=best1" defer></script>
+<script src="./plots.js?v=best1" defer></script><script src="./figure.js?v=best1" defer></script><script src="./graphs.js?v=extremes1" defer></script>
 <script src="./ttest.js?v=tests1" defer></script><script src="./tests.js?v=tests1" defer></script>
 <script src="./settings.js?v=best1" defer></script>
 </head><body>
@@ -161,7 +161,7 @@
     <select id="engine" aria-label="繪圖引擎"><option value="mpl">Matplotlib</option><option value="plotly">Plotly</option></select>
     <select id="format" aria-label="圖片格式"><option>PNG</option><option>JPG</option><option>SVG</option></select><button id="download">下載圖片</button><button id="full">全螢幕</button></div></div>
   <div id="controls" class="row">
-    <label class="inline">Run（清單位置）<select id="run" title="各實驗從勾選的 seed 中選出最終驗證 HV 最高或 IGD 最低的 run。同分時取清單位置較前者。"></select></label>
+    <label class="inline">Run（清單位置）<select id="run" title="各實驗只比較勾選的 seed。依最終驗證分數，best 取 HV 最高或 IGD 最低，worst 取 HV 最低或 IGD 最高。同分取清單中較前者。"></select></label>
     <label class="inline" id="mssControl" hidden>MSS 曲線<select id="mssMode">
       <option value="retained_population">補回保留族群（retained_population）</option>
       <option value="gap">MSS 區間留白（gap）</option>

@@ -3,7 +3,9 @@
 const runChoices=(()=>{
   const modes=new Map([
     ['best_hv',{label:'best HV run',column:1,direction:1}],
-    ['best_igd',{label:'best IGD run',column:2,direction:-1}]
+    ['best_igd',{label:'best IGD run',column:2,direction:-1}],
+    ['worst_hv',{label:'worst HV run',column:1,direction:-1}],
+    ['worst_igd',{label:'worst IGD run',column:2,direction:1}]
   ]);
   const valid=value=>typeof value==='string'&&(value==='all'||modes.has(value)||/^\d+$/.test(value));
   function select(records,checked,choice){
