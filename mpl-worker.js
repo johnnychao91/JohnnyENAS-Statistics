@@ -16,7 +16,7 @@ async function installFont(){
 async function boot(){
   step('正在載入瀏覽器版 Python…');
   const [font,source,loader]=await Promise.all([
-    installFont(),asset('./figure.py?v=best1').then(r=>r.text()),
+    installFont(),asset('./figure.py?v=overlay1').then(r=>r.text()),
     asset(base+'pyodide.js',{integrity:'sha256-cY1A8cAV3SXsckzI/E4jJdakWpKuIlEh/2lT8iShb3I='}).then(r=>r.arrayBuffer())
   ]);
   const url=URL.createObjectURL(new Blob([loader],{type:'text/javascript'}));

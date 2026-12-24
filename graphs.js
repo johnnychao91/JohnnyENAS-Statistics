@@ -124,10 +124,16 @@ function searchLegendName(name,count,drawn=1){
   if(!count)return name;
   return name+' · '+(drawn>1?'累計 ':'')+count.toLocaleString('en-US')+' 個架構';
 }
-function normalized(a,mode){
+function normalized(a,mode,sampleSize=a.length){
   if(mode==='rank'){
-    const b=a.slice().sort((u,v)=>u-v),map=new Map();
-    for(let i=0,j;i<b.length;i=j){j=i+1;while(j<b.length&&b[j]===b[i])j++;map.set(b[i],(i+j-1)/2/Math.max(1,a.length-1))}
+    // The foreground repeats evaluations. It must not change their percentile ranks.
+    const b=a.slice(0,sampleSize),map=new Map();
+    if(sampleSize<a.length){
+      const seen=new Set(b);
+      for(let i=sampleSize;i<a.length;i++)if(!seen.has(a[i])){seen.add(a[i]);b.push(a[i])}
+    }
+    b.sort((u,v)=>u-v);
+    for(let i=0,j;i<b.length;i=j){j=i+1;while(j<b.length&&b[j]===b[i])j++;map.set(b[i],(i+j-1)/2/Math.max(1,b.length-1))}
     return a.map(x=>map.get(x));
   }
   const vs=mode==='log'?a.map(x=>Math.sign(x)*Math.log1p(Math.abs(x))):a;
@@ -135,10 +141,10 @@ function normalized(a,mode){
   for(const v of vs){low=Math.min(low,v);high=Math.max(high,v)}
   return vs.map(v=>high===low?.5:(v-low)/(high-low));
 }
-function parallel(lines,keys,traces,layout) {
+function parallel(lines,keys,traces,layout,sampleSize) {
   const all=lines.flatMap(l=>l.pts);
   const dimensions=keys.map((k,i)=>({
-    label:pretty(k),values:normalized(all.map(p=>p[i]),axisModes.get(k)||$('scale').value),range:[0,1]
+    label:pretty(k),values:normalized(all.map(p=>p[i]),axisModes.get(k)||$('scale').value,sampleSize),range:[0,1]
   }));
   layout.title=undefined;layout.margin={l:56,r:56,t:62,b:40};
   // Native parcoords has one fixed stroke. Keep its brushing and axis dragging
@@ -217,29 +223,44 @@ function pretty(k){return labels[k]|| (k.startsWith('F[')||k==='rev-jacov'?k:'�
 function fronts(data,keys,traces,layout,references,model,history=false){
   const val=activePage==='validation',last=$('front').value==='last_gen',only=$('pareto').checked;
   const par=!val&&$('dimension').value==='parallel',space=keys.length===3&&!par;
-  const lines=references.slice();
-  let skipped=0,total=0;
+  const backgrounds=[],lines=references.slice(),overlays=[];
+  let skipped=0,total=0,evaluations=0;
   for(const d of data){
     let architectures=0;
     for(const r of d.runs){
       const snapshot=r[$('front').value];
-      const projection=history?r.history:snapshot&&project(snapshot,keys,val,only,last);
-      if(!projection?.count){skipped++;continue}
-      const {pts,count}=projection;
+      const projection=snapshot&&project(snapshot,keys,val,only,last);
+      const all=history&&r.history?.count?r.history:null;
+      if(!projection?.count&&!all){skipped++;continue}
+      const count=all?.count||projection.count;
       d.drawn++;
-      total+=pts.length;
       architectures+=count;
       const label=d.name+($('run').value==='all'?' · #'+r.position:'');
-      lines.push({name:val?label:searchLegendName(label,count),color:d.color,stroke:d.stroke,pts,seed:r.seed,position:r.position,history});
+      const series={name:val?label:searchLegendName(label,count),color:d.color,stroke:d.stroke,seed:r.seed,position:r.position};
+      if(all){
+        series.legendgroup=d.e.id+'-'+r.position;
+        evaluations+=all.count;
+        // A lighter shade keeps dense, coincident points behind the saved Front.
+        const color=d.color.replace(/[a-f0-9]{2}/gi,c=>Math.round(153+.4*parseInt(c,16)).toString(16));
+        const stroke={type:'solid',width:.55,alpha:par ? .15 : .45,custom:false};
+        backgrounds.push({...series,color,stroke,pts:all.pts,history:true,hideLegend:!!projection?.count});
+      }
+      if(projection?.count){
+        total+=projection.pts.length;
+        (all?overlays:lines).push({...series,pts:projection.pts});
+      }
     }
     // Matplotlib and parallel coordinates group all drawn runs by experiment.
     if(!val)d.name=searchLegendName(d.name,architectures,d.drawn);
   }
+  lines.unshift(...backgrounds);
+  const sampleSize=lines.reduce((n,l)=>n+l.pts.length,0);
+  lines.push(...overlays);
   if(!lines.length)throw Error(par&&fixedAxes?'目前的資料無法同時提供所有固定指標。請調整勾選的指標或取消固定。':'沒有符合所選座標的實驗或參考資料。');
   if(model){
-    const source=history?'All evaluated architectures':val?(last?'Last population':'Elite archive'):
+    const source=val?(last?'Last population':'Elite archive'):
       (last?'Last search population':'Search elite archive');
-    const title=source+'\n'+(val?valButtons[state.dimension].textContent:
+    const title=source+(evaluations?' + all evaluations':'')+'\n'+(val?valButtons[state.dimension].textContent:
       par?'Parallel objectives (minimize)':keys.map(pretty).reverse().join(' vs '));
     const labels=keys.map(pretty);
     if(par){
@@ -248,14 +269,14 @@ function fronts(data,keys,traces,layout,references,model,history=false){
         const values=points.map(row=>row[i]),mode=axisModes.get(key)||$('scale').value;
         let lo=Infinity,hi=-Infinity;
         for(const v of values){lo=Math.min(lo,v);hi=Math.max(hi,v)}
-        const scaled=normalized(values,mode);
+        const scaled=normalized(values,mode,sampleSize);
         points.forEach((row,j)=>row[i]=scaled[j]);
         return [mode,lo,hi];
       });
     }
     for(const l of lines)l.connect=!!(!l.history&&!l.mapped&&(l.reference||only||last));
     Object.assign(model,{kind:par?'parallel':space?'3d':'2d',validation:val,keys,title,labels,lines});
-  }else if(par)parallel(lines,keys,traces,layout);
+  }else if(par)parallel(lines,keys,traces,layout,sampleSize);
   else{
     const [xaxis,yaxis,zaxis]=keys.map(k=>axis(pretty(k)));
     if(space)layout.scene={xaxis,yaxis,zaxis};
@@ -263,7 +284,8 @@ function fronts(data,keys,traces,layout,references,model,history=false){
     for(const l of lines){
       const three=space?{z:l.pts.map(p=>p[2])}:{};
       const connect=!space&&!l.history&&!l.mapped&&l.stroke?.type!=='none'&&(l.reference||only||last);
-      traces.push({type:space?'scatter3d':l.history?'scattergl':'scatter',x:l.pts.map(p=>p[0]),y:l.pts.map(p=>p[1]),...three,
+      traces.push({type:space?'scatter3d':evaluations?'scattergl':'scatter',x:l.pts.map(p=>p[0]),y:l.pts.map(p=>p[1]),...three,
+        legendgroup:l.legendgroup,showlegend:!l.hideLegend,
         mode:connect?'lines+markers':'markers',name:l.name,opacity:l.stroke?.custom?l.stroke.alpha:1,
         marker:{size:l.history?3:space?4:7,color:l.color,symbol:l.reference?'diamond':'circle',opacity:l.stroke?.custom?1:l.history?.55:.88},
         line:plotlyStroke(l,l.reference?2:1.4),
@@ -271,7 +293,8 @@ function fronts(data,keys,traces,layout,references,model,history=false){
     }
   }
   const nRef=lines.filter(l=>l.reference).reduce((n,l)=>n+l.pts.length,0);
-  return total.toLocaleString()+(history?' 筆評估（含重複架構）':' 個實驗點')+' · '+nRef.toLocaleString()+' 個參考點 · 各座標皆取最小值'+(par?' · 平行座標已正規化':'')+(skipped?' · '+skipped+' 個 run 未繪製':'');
+  const summary=evaluations?evaluations.toLocaleString()+' 筆評估（含重複架構） · '+total.toLocaleString()+' 個 Front 點':total.toLocaleString()+' 個實驗點';
+  return summary+' · '+nRef.toLocaleString()+' 個參考點 · 各座標皆取最小值'+(par?' · 平行座標已正規化':'')+(skipped?' · '+skipped+' 個 run 未繪製':'');
 }
 // Plotly covers the SVG with a document-wide drag layer while panning. Handle
 // mouse pans on the plot area so wheel and movement share the same live ranges.
@@ -396,7 +419,6 @@ async function redraw({keepEditor=false}={}){
       feedback.textContent='正在讀取所選 run 的完整評估歷程…';
       unavailable=await evaluationHistory.load(data,ds,keys,activePage==='validation',rev,progress);
       if(rev!==state.revision)return;
-      if(unavailable&&!data.some(d=>d.runs.some(r=>r.history?.count)))throw Error('無法讀取所選 run 的評估歷程，請重新繪製或取消「顯示所有架構」。');
     }
     const scoreMode=runChoices.modes.get(run);
     const selectedSeeds=scoreMode?new Set(data.flatMap(d=>d.runs.map(r=>r.seed))):null;
@@ -417,7 +439,7 @@ async function redraw({keepEditor=false}={}){
     const missingRun=scoreMode?'勾選的 seed 沒有有效的最終驗證 '+(scoreMode.column===1?'HV':'IGD')+' 分數。':
       cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。';
     if(!shown.length&&!referenceData.lines.length)throw Error(referenceData.warnings.join('。')||missingRun);
-    const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':history?'所有評估架構':$('front').selectedOptions[0].textContent),font:{size:16},x:.5},
+    const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent+(history?' + 所有評估架構':'')),font:{size:16},x:.5},
       margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
       showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
     const model=mpl?{ds,legend:$('legend').checked,all:run==='all'}:null;

@@ -8,7 +8,7 @@ const figures=(()=>{
   function ready(){
     if(boot)return boot;
     boot=new Promise((resolve,reject)=>{
-      worker=new Worker('./mpl-worker.js?v=best1');
+      worker=new Worker('./mpl-worker.js?v=overlay1');
       const timeout=setTimeout(()=>fail(Error('Matplotlib 啟動逾時')),65000);
       function fail(error){
         clearTimeout(timeout);

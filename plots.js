@@ -104,7 +104,7 @@ function seriesStroke(item,mode,key){
   if(mode==='2'){
     const r=item.source;
     if(r&&(r.space==='validation'||r.projection!==null||r.metrics.length>1))return;
-    if(!ref&&(showEvaluations()||!$('pareto').checked&&$('front').value==='archive'))return;
+    if(!ref&&!$('pareto').checked&&$('front').value==='archive')return;
   }
   const saved=lineSettings[key];
   const defaults={type:ref?'dashed':'solid',width:ref||mode==='curve'?1.6:.85,
@@ -419,8 +419,6 @@ function showEvaluations(){
 }
 function setup(items){
   $('allArchitectures').disabled=!items.length;
-  $('front').disabled=$('pareto').disabled=showEvaluations();
-  $('only').hidden=activePage==='convergence'||showEvaluations();
   $('front').options[1].disabled=!items.some(e=>e.last);
   if($('front').options[1].disabled)$('front').value='archive';
   const refs=activeReferences();

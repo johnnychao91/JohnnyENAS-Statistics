@@ -150,8 +150,9 @@ def front(p, width, height):
                 ax.add_collection(LineCollection(segments, **style))
         else:
             marker = "D" if ref else MARKERS[s["position"] % len(MARKERS)]
-            ax.scatter(*a.T, color=s["color"], marker=marker, s=34,
-                       alpha=stroke["alpha"] if stroke else .85)
+            background = s.get("history", False)
+            ax.scatter(*a.T, color=s["color"], marker=marker, s=10 if background else 34,
+                       alpha=stroke["alpha"] if stroke else .85, zorder=0.8 if background else 1)
             if s["connect"] and not space and stroke and stroke["type"] != "none":
                 ax.plot(*a.T, **style)
     if parallel:
