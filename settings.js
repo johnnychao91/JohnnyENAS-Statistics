@@ -28,7 +28,7 @@ const settingsTransfer=(()=>{
       preferences['plot/'+prevDataset]=currentPlot();
       panels.seeds=Array.from($('variants').querySelectorAll('details')).flatMap((d,i)=>d.open?[state.visible[i].id]:[]);
       panels.references=$('referencePanel').querySelector('details').open;
-      panels.groups=Array.from($('refOptions').querySelectorAll('details[open] summary'),s=>s.textContent);
+      panels.groups=Array.from($('refOptions').querySelectorAll('details[open]'),d=>d.dataset.group);
       panels.more=$('moreAxes').open;
       if(!$('download').disabled)chart=$('mplPane').hidden?plotlyView():figures.snapshot();
     }
@@ -154,7 +154,10 @@ const settingsTransfer=(()=>{
       $('moreAxes').open=panels.more;
       $('referencePanel').querySelector('details').open=panels.references;
       $('variants').querySelectorAll('details').forEach((d,i)=>d.open=panels.seeds.includes(state.visible[i].id));
-      $('refOptions').querySelectorAll('details').forEach(d=>d.open=panels.groups.includes(d.firstElementChild.textContent));
+      $('refOptions').querySelectorAll('details').forEach(d=>{
+        d.open=panels.groups.includes(d.dataset.group);
+        if(d.dataset.legacy&&panels.groups.includes(d.dataset.legacy))d.parentElement.open=d.open=true;
+      });
       if(chart)pending={chart,revision:state.revision};
     }
     message('已套用設定。');

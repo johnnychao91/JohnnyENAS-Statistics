@@ -57,6 +57,9 @@ pre{overflow:auto;font-size:12px}
 #referencePanel .row{margin:6px 0;align-items:end}
 #referencePanel button,#refBatch{font-size:12px;padding:5px 7px}
 #refOptions details{border-top:1px solid var(--edge);padding:3px 0}
+#refOptions .ref-source>summary{font-weight:600;padding:6px 0}
+#refOptions .ref-source>details{margin-left:12px}
+#refOptions .ref-source>p{font-size:12px;color:#506d63;margin:1px 0 7px 12px}
 #refOptions label,#refIdeal{display:flex;align-items:center;padding:5px 3px;gap:6px;cursor:pointer}
 #refOptions label:has(:checked){background:#e0f5ec}
 #refOptions label:has(:disabled){opacity:.67;cursor:default}

@@ -1,7 +1,10 @@
 'use strict';
 // Reference snapshots are independent of experiment filters, and keep the local viewer's Run # positions.
 const referencePicks=new Map();
-const referenceId=r=>String(r.projection??r.metrics.join(','));
+const referenceSources=['smart_predictor_v2','arch_archive'];
+const referenceSource=r=>referenceSources[r.source==='v2'?0:1];
+// Preserve previously saved Archive selections and style keys.
+const referenceId=r=>(r.source==='v2'?'v2.':'')+String(r.projection??r.metrics.join(','));
 let refEntries=[],refRevision=0;
 function referenceName(r) {
   if(r.projection!==null)return '驗證理想 · '+valButtons[r.projection].textContent;
@@ -15,7 +18,7 @@ function referenceStyles(){
   const result=activeReferences().map((r,i)=>{
     // Use the front definition, not its position in the list or the current seed.
     const key=['ref',prevDataset,r.space,r.batch,referenceId(r)].join('/');
-    return {key,name:referenceName(r)+' · Archive '+r.batch,color:colors[key]||palette[i%palette.length],source:r};
+    return {key,name:referenceSource(r)+' · '+referenceName(r)+' · batch '+r.batch,color:colors[key]||palette[i%palette.length],source:r};
   });
   if(activePage==='validation'&&$('ideal').checked&&state.index.ideal[state.dimension]?.length){
     const key='ideal/'+prevDataset+'/'+state.dimension;
@@ -26,6 +29,10 @@ function referenceStyles(){
 function refreshReferenceCount() {
   const n=refEntries.filter(r=>r.selected).length;
   $('refCount').textContent=n?'· 已選 '+n:'';
+  for(const panel of $('refOptions').querySelectorAll('.ref-source')){
+    const count=panel.querySelectorAll('input:checked').length;
+    panel.querySelector('.ref-selected').textContent=count?' · 已選 '+count:'';
+  }
   $('refNote').textContent=$('front').value==='last_gen'?'參考資料只套用於菁英 archive。':
     runChoices.modes.has($('run').value)?'依各實驗選出的 run 顯示參考點，相同 seed 只畫一次。':
     '依 Run 位置對應 seed，缺少快取不補算。';
@@ -38,38 +45,51 @@ function renderReferences(entries) {
     referencePicks.set(scope,new Set(Array.isArray(previous)?previous:[]));
   }
   const picks=referencePicks.get(scope);
-  refEntries=entries.filter(r=>r.space===activePage&&r.batch===batch);
-  const groups=new Map();
+  const available=entries.filter(r=>r.space===activePage&&r.batch===batch);
+  refEntries=referenceSources.flatMap(source=>available.filter(r=>referenceSource(r)===source));
   $('refOptions').replaceChildren();
-  for(const r of refEntries) {
-    const group=r.projection!==null?'驗證理想 front → 搜尋':
-      'arch_archive · obj'+(r.metrics.length+1)+' · batch '+batch;
-    if(!groups.has(group)) {
-      const details=el('details');
-      details.append(el('summary',group));groups.set(group,details);$('refOptions').append(details);
+  for(const source of referenceSources){
+    const rows=refEntries.filter(r=>referenceSource(r)===source);
+    if(!rows.length)continue;
+    const panel=el('details'),heading=el('summary',source),count=el('small');
+    panel.className='ref-source';panel.dataset.group=source;count.className='ref-selected';
+    heading.append(count);panel.append(heading);
+    panel.append(el('p',source===referenceSources[0]?
+      'Jacov、NASWOT 查表，SynFlow、LogSynFlow 取自 Archive 2。':'各代理指標使用 Archive 原始分數。'));
+    $('refOptions').append(panel);
+    const groups=new Map();
+    for(const r of rows) {
+      const group=r.projection!==null?'驗證理想 front → 搜尋':
+        'obj'+(r.metrics.length+1)+' · batch '+batch;
+      if(!groups.has(group)) {
+        const details=el('details');
+        details.dataset.group=source+'/'+group;
+        if(source==='arch_archive')details.dataset.legacy=r.projection!==null?group:source+' · '+group;
+        details.append(el('summary',group));groups.set(group,details);panel.append(details);
+      }
+      const row=el('label'),box=el('input'),n=r.counts.filter(Boolean).length;
+      box.type='checkbox';box.disabled=!n;
+      const id=referenceId(r);
+      box.checked=r.selected=!!n&&picks.has(id);
+      if(r.selected)panel.open=groups.get(group).open=true;
+      row.title=n?'可用座標 '+r.axes.join('、'):'此快照未收錄對應資料';
+      row.append(box,referenceName(r),el('small',n?n+'/'+r.seeds.length+' seeds':'無快取'));
+      box.onchange=()=>{
+        r.selected=box.checked;
+        if(r.selected){
+          picks.add(id);
+          $('front').value='archive';
+          if(activePage==='search'&&r.metrics.length){
+            const axes=['flops',...r.metrics];
+            if($('dimension').value==='3'&&axes.length<3)$('dimension').value='2';
+            if($('dimension').value!=='parallel')state.refAxes=axes;
+          }
+        } else picks.delete(id);
+        memory.set('refs/'+scope,[...picks]);
+        redraw();
+      };
+      groups.get(group).append(row);
     }
-    const row=el('label'),box=el('input'),n=r.counts.filter(Boolean).length;
-    box.type='checkbox';box.disabled=!n;
-    const id=referenceId(r);
-    box.checked=r.selected=!!n&&picks.has(id);
-    if(r.selected)groups.get(group).open=true;
-    row.title=n?'可用座標 '+r.axes.join('、'):'此快照未收錄對應資料';
-    row.append(box,referenceName(r),el('small',n?n+'/'+r.seeds.length+' seeds':'無快取'));
-    box.onchange=()=>{
-      r.selected=box.checked;
-      if(r.selected){
-        picks.add(id);
-        $('front').value='archive';
-        if(activePage==='search'&&r.metrics.length){
-          const axes=['flops',...r.metrics];
-          if($('dimension').value==='3'&&axes.length<3)$('dimension').value='2';
-          if($('dimension').value!=='parallel')state.refAxes=axes;
-        }
-      } else picks.delete(id);
-      memory.set('refs/'+scope,[...picks]);
-      redraw();
-    };
-    groups.get(group).append(row);
   }
   $('clearRefs').onclick=()=>{
     picks.clear();
@@ -124,7 +144,7 @@ async function referenceLines(ds,refs,keys,position,selectedSeeds) {
       legend.push({name:label,color,stroke,drawn:1,ideal:true});
       continue;
     }
-    const name=referenceName(r);
+    const name=referenceSource(r)+' · '+referenceName(r);
     const item={name:label,color,stroke,drawn:0};
     legend.push(item);
     if(selectedSeeds?.size===0){warnings.push(name+' 需要勾選有最終分數的實驗');continue}
