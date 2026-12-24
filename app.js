@@ -90,9 +90,15 @@ function route() {
   activePage=current.hash.slice(1);
   document.title=current.textContent+' · JohnnyENAS 實驗統計';
   $('correlation').hidden=activePage!=='correlation';
-  $('charts').hidden=activePage==='correlation';
-  if(activePage==='correlation'){showCorrelation();settingsTransfer.restorePanels()}
-  else startPlot(previous).catch(e=>message(e.message));
+  $('simulation').hidden=activePage!=='simulation';
+  $('charts').hidden=activePage==='correlation'||activePage==='simulation';
+  if(previous==='simulation')simulationView.pause();
+  if($('charts').hidden){
+    ++state.revision;
+    if(activePage==='simulation')simulationView.show();
+    else showCorrelation();
+    settingsTransfer.restorePanels();
+  }else startPlot(previous).catch(e=>message(e.message));
 }
 async function enter(saved) {
   $('unlock').disabled=true;$('notice').textContent='驗證中…';

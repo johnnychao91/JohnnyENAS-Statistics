@@ -6,11 +6,13 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="./style.css?v=refSources1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
-<script src="./app.js?v=tests1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=refSources1" defer></script>
+<link rel="stylesheet" href="./simulation.css?v=sim1">
+<script src="./app.js?v=sim1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=refSources1" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=best1" defer></script><script src="./figure.js?v=best1" defer></script><script src="./graphs.js?v=extremes1" defer></script>
+<script src="./plots.js?v=sim1" defer></script><script src="./figure.js?v=best1" defer></script><script src="./graphs.js?v=extremes1" defer></script>
 <script src="./ttest.js?v=tests1" defer></script><script src="./tests.js?v=tests1" defer></script>
-<script src="./settings.js?v=refSources1" defer></script>
+<script src="./simulation.js?v=sim1" defer></script><script src="./simulation-view.js?v=sim1" defer></script>
+<script src="./settings.js?v=sim1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -29,6 +31,7 @@
 <div id="site" hidden>
 <header><strong>JohnnyENAS <span>實驗統計</span></strong><nav aria-label="工作區">
 <a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#tests">統計檢定</a><a href="#correlation">指標相關係數</a>
+<a href="#simulation">父代挑選模擬</a>
 </nav><div class="row"><button id="copySettings" aria-haspopup="dialog">複製設定</button><button id="lock">鎖定</button></div></header>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
   <div class="section-head"><h2 id="settingsTitle">複製設定</h2><button id="closeSettings" aria-label="關閉">×</button></div>
@@ -102,6 +105,83 @@
     </div>
   </section>
   <div id="corrMatrices"></div>
+</main>
+<main id="simulation" hidden>
+  <section class="sim-controls">
+    <div class="section-head">
+      <div class="row"><h1>父代挑選模擬</h1><span class="sim-tag">5,000 個合成架構</span></div>
+      <div class="row">
+        <label class="inline">Crossover <select id="simCross"><option value="1X">單點 1X</option><option value="2X">雙點 2X</option><option value="UX">均勻 UX</option></select></label>
+        <label class="inline">Seed <input id="simSeed" type="number" min="0" max="999999" step="1" required></label>
+        <button id="simReset">恢復預設</button>
+      </div>
+    </div>
+    <div class="row" id="simMethods" role="group" aria-label="父代挑選方法"></div>
+    <div class="row sim-timeline">
+      <div class="row slim">
+        <button id="simPlay" class="primary">播放</button>
+        <button id="simBack" aria-label="上一代" title="上一代">‹</button>
+        <button id="simNext" aria-label="下一代" title="下一代">›</button>
+      </div>
+      <input id="simStep" aria-label="模擬評估進度" type="range" min="0" step="1" max="100">
+      <output for="simStep" id="simProgress"></output>
+    </div>
+  </section>
+  <div class="sim-layout">
+    <section id="simFigure">
+      <div class="section-head">
+        <h2>驗證 Front <span>· Error vs FLOPs</span></h2>
+        <div class="row">
+          <select id="simScope" aria-label="顯示範圍"><option value="step">當代分布</option><option value="all">累積分布</option></select>
+          <button id="simDownload">下載 PNG</button>
+        </div>
+      </div>
+      <div class="row" id="simLegend" role="group" aria-label="切換圖層"></div>
+      <div id="simStage">
+        <canvas id="simCanvas" role="img" aria-label="合成架構的驗證前緣、父代與子代分布"></canvas>
+        <div id="simTip" hidden></div>
+      </div>
+      <div class="section-head sim-foot"><span>兩軸皆為 0–100，越靠左下越好。圖例依架構去重。</span><span>點選親子標記可追蹤配對。</span></div>
+    </section>
+    <div class="sim-side">
+      <section>
+        <div class="section-head"><h2 id="simName"></h2><span id="simBadge" class="sim-tag"></span></div>
+        <p id="simRule"></p>
+        <label id="simNoveltyRow" class="inline">距離依據 <select id="simNovelty"><option value="architecture">架構差異</option><option value="objective">搜尋目標</option></select></label>
+        <label id="simGainRow" class="inline">貢獻依據 <select id="simGain"><option value="dominance">支配數</option><option value="hv">HV 改善量</option></select></label>
+        <div id="simWindow" class="row">
+          <label class="inline">PS 起點 <input id="simStart" type="number" min="0" max="100" required>%</label>
+          <label class="inline">終點 <input id="simEnd" type="number" min="0" max="100" required>%</label>
+        </div>
+        <div class="sim-stats">
+          <div>當代父代池<b id="simPool"></b></div><div>特殊候選<b id="simEligible"></b></div><div>當代 PS 配對<b id="simUsed"></b></div>
+        </div>
+        <div id="simReason"></div>
+        <button id="simFind" hidden>跳到有特殊父代的下一代</button>
+      </section>
+      <section>
+        <div class="section-head"><h2>親子追蹤</h2><select id="simPair" aria-label="追蹤當代配對"></select></div>
+        <table id="simFamily">
+          <thead><tr><th>角色</th><th>架構</th><th>FLOPs</th><th>Error</th></tr></thead>
+          <tbody id="simFamilyRows"></tbody>
+        </table>
+        <div id="simGenes"></div>
+        <label class="inline"><input type="checkbox" id="simLinks">標出這一對與兩個子代的連線</label>
+        <div class="sim-foot" id="simHelp"></div>
+      </section>
+    </div>
+  </div>
+  <section class="sim-notes">
+    <details>
+      <summary>模擬資料、挑選規則與進度怎麼看？</summary>
+      <p>每個架構用 6 個基因編碼，共有 5 × 5 × 5 × 5 × 4 × 2 = 5,000 種組合。相同 seed 固定整片點雲和初始族群。成本、驗證誤差、代理損失皆為合成值，依各欄縮放至 0–100。</p>
+      <p>第 1 代隨機評估 50 個架構。其後每代以前一代留存的 50 個架構為父代池，隨機配成 25 對。配對前的進度達 PS 起點且低於終點時，特殊候選可替換第一父代，同分隨機選。若與第二父代重複，就讓原第一父代當搭檔。沒有候選時保留隨機配對。</p>
+      <p>金色外圈標出有機會擔任特殊父代的候選。橘色菱形是實際配對的第一父代，包含未啟用 PS 或回退時的隨機第一父代。藍色圈是本代交配前的父代池。可點圖例單獨開關圖層。</p>
+      <p>每對交換單點後段、兩點間片段或隨機位置，產生兩個子代。各子代有 50% 機率突變一處，同代重複時繼續突變。父子合併去重，依 FLOPs 和代理損失做非支配排序，同層超額時以擁擠距離保留較分散的架構。</p>
+      <p>驗證誤差只用於畫圖。理想前緣涵蓋整片點雲，已探索前緣只用截至當代的評估。累積分布會合併歷代出現過的角色，同一架構能有多種角色。進度計入跨代重複評估，因此 5,000 次評估不代表遍歷全部架構。</p>
+      <p>本頁演示簡化的雙目標交配流程，沒有使用真實實驗分數。切換規則會從同一初始族群重播到目前進度，之後的族群會隨選親方法改變。</p>
+    </details>
+  </section>
 </main>
 <main id="charts" hidden>
 <section class="row topbar">

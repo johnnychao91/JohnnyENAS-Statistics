@@ -1,0 +1,71 @@
+#simulation{font-variant-numeric:tabular-nums;--muted:#526e66}
+#simulation section{padding:15px 18px}
+#simulation .sim-tag{display:inline-block;font-size:12px;line-height:1.6;border-radius:4px;padding:2px 8px;background:#e1f3ec;color:#006858}
+#simulation #simSeed{width:95px}
+#simMethods{gap:6px;margin:12px 0 14px}
+#simMethods button{background:white}
+#simMethods button:is(:hover,[aria-pressed=true]){border-color:var(--teal);color:var(--teal)}
+#simMethods button[aria-pressed=true]{background:var(--teal);color:white}
+.sim-timeline{gap:16px;padding-top:12px;border-top:1px solid var(--edge)}
+#simPlay{min-width:64px}
+#simNext,#simBack{font:21px/1 sans-serif;width:34px}
+#simulation #simStep{padding:0;cursor:pointer;flex:1;min-width:90px;min-height:24px;margin:0}
+#simProgress{font-size:13px;min-width:225px;text-align:right;color:#234b43}
+.sim-layout{display:grid;grid-template-columns:minmax(0,1fr) 346px;align-items:stretch;gap:14px}
+.sim-side{display:flex;flex-direction:column;gap:14px;min-width:0}
+.sim-side section:last-child{flex:1}
+#simFigure{display:flex;flex-direction:column;gap:10px}
+#simFigure h2 span{font-size:15px;color:var(--muted)}
+#simulation #simScope,#simulation #simPair{width:auto;font-size:13px}
+#simLegend{gap:4px 12px}
+#simLegend button{display:inline-flex;align-items:center;background:white;gap:5px;font-size:12px;border:0;padding:4px 2px}
+#simLegend button:hover{background:#edf7f4}
+#simLegend button[aria-pressed=false]{opacity:.55;text-decoration:line-through}
+#simLegend canvas{width:18px;height:16px}
+#simStage{position:relative;flex:1 1 auto;min-height:clamp(410px,calc(100dvh - 424px),850px)}
+#simCanvas{width:100%;height:100%;position:absolute;inset:0;cursor:crosshair}
+#simTip{position:absolute;padding:7px 10px;border-radius:6px;background:#142f2cf2;color:white;white-space:pre-line;font-size:12px;pointer-events:none;max-width:94%}
+#simName{font-size:17px}
+#simBadge[data-fallback=true]{background:#fff0d7;color:#7a4615}
+#simRule,.sim-notes p{font-size:13px;line-height:1.75;color:#34554d;margin:10px 0}
+#simWindow{gap:12px;margin:10px 0}
+#simulation #simWindow input{width:67px;padding:5px 6px}
+.sim-stats{display:grid;grid-template-columns:repeat(3,1fr);font-size:12px;color:var(--muted);margin:14px 0 10px;padding:9px 0;background:#f4f8f7;border-radius:6px;text-align:center}
+.sim-stats div+div{border-left:1px solid var(--edge)}
+.sim-stats b{display:block;font-size:19px;line-height:1.4;color:#174c40}
+#simReason{font-size:13px;color:#28554b}
+#simFind{margin-top:8px}
+#simFamily{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0 8px}
+#simFamily th,#simFamily td{padding:6px 3px;border-bottom:1px solid #e5edeb;text-align:right}
+#simFamily th{color:var(--muted);font-size:12px;font-weight:500}
+#simFamily :is(td,th):first-child{text-align:left}
+#simGenes{display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:12px;margin:10px 0 12px}
+#simGenes div{display:flex;align-items:center;justify-content:space-between}
+#simGenes b{font:13px/1.6 monospace;letter-spacing:.25em;padding-left:.25em;background:#f1f6f4;border-radius:3px}
+.sim-foot{font-size:12px;color:var(--muted)}
+#simHelp{margin-top:9px}
+#simulation .sim-notes{margin:14px 0 0;padding-block:9px}
+@media(max-width:1040px){
+ .sim-layout{grid-template-columns:minmax(0,1fr) 305px}
+ #simulation section{padding:12px}
+ #simLegend{gap:2px 8px}
+}
+@media(max-width:840px){
+ .sim-layout{grid-template-columns:minmax(0,1fr)}
+ .sim-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(295px,100%),1fr))}
+ #simStage{min-height:clamp(290px,62vw,475px)}
+ .sim-timeline{gap:10px}
+}
+@media(max-width:600px){
+ #simProgress{min-width:0;font-size:12px}
+ #simMethods{gap:4px}
+ #simMethods button{font-size:12px;padding:5px 7px}
+ #simulation #simSeed{width:80px}
+ #simulation .sim-controls select{padding-inline:4px}
+ #simStep{order:3;flex-basis:100%!important}
+ .sim-timeline{justify-content:space-between}
+ #simFigure h2 span{display:none}
+ #simLegend{gap:2px 6px}
+ #simLegend button{font-size:11px}
+ #simGenes{gap:5px}
+}

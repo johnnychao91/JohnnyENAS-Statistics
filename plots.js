@@ -213,7 +213,7 @@ function currentPlot(){
 function savePlot(){
   saveView();
   const ds=prevDataset;
-  if(!ds||ds!==$('dataset').value||$('workspace').inert||activePage==='correlation')return;
+  if(!ds||ds!==$('dataset').value||$('workspace').inert||$('charts').hidden)return;
   state.datasets[ds]=currentPlot();
   memory.set('plot/'+ds,state.datasets[ds]);
 }

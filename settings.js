@@ -8,7 +8,7 @@ const settingsTransfer=(()=>{
   const plotKey=new RegExp('^plot/'+dataset+'$');
   const batchKey=new RegExp('^batch/'+dataset+'/(search|validation)$');
   const refsKey=new RegExp('^refs/'+dataset+'/(search|validation)/[0-9]+$');
-  const allowed=k=>['colors','names','fixedAxes','lineSettings','correlation'].includes(k)||
+  const allowed=k=>['colors','names','fixedAxes','lineSettings','correlation','simulation'].includes(k)||
     plotKey.test(k)||batchKey.test(k)||refsKey.test(k);
   function storedKeys(){
     return Object.keys(localStorage).filter(k=>k.startsWith(prefix)&&allowed(k.slice(prefix.length)));
@@ -23,7 +23,8 @@ const settingsTransfer=(()=>{
     panels.correlation=$('corrPicker').open;
     panels.sources=$('corrMeta').querySelector('details').open;
     let chart=null;
-    if(activePage!=='correlation'){
+    if(activePage==='simulation')preferences.simulation=simulationView.snapshot();
+    if(!$('charts').hidden){
       if($('workspace').inert||prevDataset!==$('dataset').value)throw Error('實驗清單尚未載入，請稍後重試。');
       preferences['plot/'+prevDataset]=currentPlot();
       panels.seeds=Array.from($('variants').querySelectorAll('details')).flatMap((d,i)=>d.open?[state.visible[i].id]:[]);
@@ -68,6 +69,7 @@ const settingsTransfer=(()=>{
     if(k==='lineSettings')return record(v,key=>/^(curve|2|parallel)\//.test(key)&&series(key.slice(key.indexOf('/')+1)),
       l=>object(l)&&text(l.type)&&Object.hasOwn(lineTypes,l.type)&&Number.isFinite(l.width)&&l.width>=.1&&l.width<=20&&
         Number.isFinite(l.alpha)&&l.alpha>=.01&&l.alpha<=1);
+    if(k==='simulation')return simulationView.valid(v);
     return k==='correlation'&&correlation(v);
   }
   function parse(raw){
@@ -85,16 +87,16 @@ const settingsTransfer=(()=>{
     // Older exports only contained archive curves. Preserve their original view.
     if(object(view)&&!Object.hasOwn(view,'mssMode'))view.mssMode='archive';
     if(object(view)&&!Object.hasOwn(view,'testValue'))view.testValue='p';
-    if(!object(view)||!['#validation','#search','#convergence','#tests','#correlation'].includes(view.page)||
+    if(!object(view)||!['#validation','#search','#convergence','#tests','#correlation','#simulation'].includes(view.page)||
        !Number.isInteger(view.val)||!valKeys[view.val]||!bool(view.closed)||!bool(view.styles)||
        Object.keys(view).some(k=>!['page','val','closed','styles',...viewFields].includes(k))||
        !viewFields.every(k=>$(k).type==='checkbox'?bool(view[k]):validOption(k,view[k])))
       throw Error('頁面或圖表選項有誤。');
     if(!object(preferences)||!Object.entries(preferences).every(([k,v])=>allowed(k)&&preference(k,v))||!Object.hasOwn(preferences,
-       view.page==='#correlation'?'correlation':'plot/'+view.dataset))
+       view.page==='#simulation'?'simulation':view.page==='#correlation'?'correlation':'plot/'+view.dataset))
       throw Error('實驗、圖例或指標設定不完整，請重新複製。');
     if(!object(panels)||!bool(panels.correlation)||!bool(panels.sources)||
-       (view.page!=='#correlation'&&(!list(panels.seeds,id)||!list(panels.groups,text)||!bool(panels.references)||!bool(panels.more)))||
+       (!['#correlation','#simulation'].includes(view.page)&&(!list(panels.seeds,id)||!list(panels.groups,text)||!bool(panels.references)||!bool(panels.more)))||
        (chart!==null&&!validChart(chart)))throw Error('圖表視野或展開狀態有誤。');
     return doc;
   }
@@ -150,7 +152,7 @@ const settingsTransfer=(()=>{
     resume=null;
     $('corrPicker').open=panels.correlation;
     $('corrMeta').querySelector('details').open=panels.sources;
-    if(activePage!=='correlation'){
+    if(!$('charts').hidden){
       $('moreAxes').open=panels.more;
       $('referencePanel').querySelector('details').open=panels.references;
       $('variants').querySelectorAll('details').forEach((d,i)=>d.open=panels.seeds.includes(state.visible[i].id));
@@ -208,6 +210,7 @@ const settingsTransfer=(()=>{
     selectText();
   }
   $('copySettings').onclick=()=>{
+    if(activePage==='simulation')simulationView.pause();
     dialog.showModal();
     try{
       fill(JSON.stringify(snapshot()));
@@ -232,7 +235,8 @@ const settingsTransfer=(()=>{
     try{
       const doc=parse(editor.value);
       const ds=doc.view.page==='#correlation'?doc.preferences.correlation.dataset:doc.view.dataset;
-      const name=doc.view.page==='#correlation'?ds:doc.preferences['plot/'+ds]?.group||ds;
+      const name=doc.view.page==='#simulation'?doc.preferences.simulation.method:
+        doc.view.page==='#correlation'?ds:doc.preferences['plot/'+ds]?.group||ds;
       const filename=name.replace(/[^\p{L}\p{N}_.-]+/gu,'_').slice(0,70);
       const blob=new Blob([JSON.stringify(doc,null,2)],{type:'application/json'});
       const a=el('a');
