@@ -48,7 +48,7 @@ const settingsTransfer=(()=>{
   function plot(p){
     return object(p)&&list(p.picks,id)&&record(p.seeds,id,v=>list(v,Number.isSafeInteger))&&
       ['algorithm','mode','group','keyword'].every(k=>text(p[k]))&&bool(p.filter)&&
-      ['search','validation','convergence'].every(k=>!(k in p)||p[k]==='all'||text(p[k])&&/^\d+$/.test(p[k]))&&
+      ['search','validation','convergence'].every(k=>!(k in p)||runChoices.valid(p[k]))&&
       (!('axes' in p)||list(p.axes,k=>k===''||axis(k)))&&(!('extra' in p)||list(p.extra,axis))&&
       (!('modes' in p)||record(p.modes,axis,v=>validOption('scale',v)));
   }

@@ -72,7 +72,8 @@ function list(){
           if(!box.checked)runSet(e).clear();
           if(c.checked)runSet(e).add(i);else runSet(e).delete(i);
           box.checked=runSet(e).size>0;pick(e,box.checked);count();
-          $('run').value='all';redraw();
+          if(!runChoices.modes.has($('run').value))$('run').value='all';
+          redraw();
         };
         item.append(c,'#'+i+' · '+seed);return item;
       }));
@@ -282,7 +283,7 @@ async function startPlot(prev){
   if(changed)restorePlot(index.experiments,saved);
   if(!testing&&(changed||prev!==activePage)){
     const run=saved[activePage];
-    $('run').dataset.preferred=run==='all'||/^\d+$/.test(run)?run:cv?'all':'0';
+    $('run').dataset.preferred=runChoices.valid(run)?run:cv?'all':'0';
   }
   list();redraw();
 }
@@ -416,11 +417,13 @@ function setup(items){
   $('front').options[1].disabled=!items.some(e=>e.last);
   if($('front').options[1].disabled)$('front').value='archive';
   const refs=activeReferences();
-  if(refEntries.length)refreshReferenceCount();
   const max=Math.max(1,...items.concat(refs).map(e=>e.seeds.length)),run=$('run');
   const pref=run.dataset.preferred||run.value;delete run.dataset.preferred;
-  run.replaceChildren(new Option('全部 runs','all'),...Array.from({length:max},(_,i)=>new Option('Run #'+i,i)));
-  run.value=pref==='all'||Number(pref)<max?pref:'0';
+  run.replaceChildren(new Option('全部 runs','all'),
+    ...Array.from(runChoices.modes,([key,mode])=>new Option(mode.label,key)),
+    ...Array.from({length:max},(_,i)=>new Option('Run #'+i,i)));
+  run.value=pref==='all'||runChoices.modes.has(pref)||Number(pref)<max?pref:'0';
+  if(refEntries.length)refreshReferenceCount();
   $('counter').textContent='已選 '+items.length+' / '+state.index.experiments.length+' 個變體';
   valButtons.forEach((b,i)=>b.classList.toggle('active',state.dimension===i));
   if(activePage!=='search')return;

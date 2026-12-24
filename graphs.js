@@ -53,7 +53,7 @@ function convergence(data,traces,layout,model){
     return {...run,curve};
   })}));
   const panels=[curveSeries(data,0),curveSeries(data,1)];
-  const caption=data.reduce((a,s)=>a+s.runs.length,0)+' runs · '+($('band').checked?'平均值 ± 1 個標準差':'平均值')+
+  const caption=data.reduce((a,s)=>a+s.runs.length,0)+' runs · '+(runChoices.modes.get($('run').value)?.label||($('band').checked?'平均值 ± 1 個標準差':'平均值'))+
     (extra?' · MSS '+(mode==='gap'?'留白':'補回')+' '+extra.toLocaleString()+' 筆':'')+
     (missing&&mode!=='archive'?' · '+missing+' 個 run 沒有可補的 MSS 紀錄，沿用 Archive':'')+
     (data.some(s=>s.runs.some(r=>r.curve[1].filter(finite).length===1))?' · 僅有一次有效評估的結果以單點顯示':'');
@@ -215,7 +215,7 @@ function fronts(data,keys,traces,layout,references,model){
     if(!pts?.length){skipped++;continue}
     d.drawn++;
     total+=pts.length;
-    lines.push({name:d.name+($('run').value==='all'?' · #'+r.id:''),color:d.color,stroke:d.stroke,pts,seed:r.seed,position:d.e.seeds.indexOf(r.seed)});
+    lines.push({name:d.name+($('run').value==='all'?' · #'+r.position:''),color:d.color,stroke:d.stroke,pts,seed:r.seed,position:r.position});
   }
   if(!lines.length)throw Error(par&&fixedAxes?'目前的資料無法同時提供所有固定指標。請調整勾選的指標或取消固定。':'沒有符合所選座標的實驗或參考資料。');
   if(model){
@@ -358,19 +358,23 @@ async function redraw({keepEditor=false}={}){
     const data=[],ds=prevDataset,run=$('run').value;
     let mpl=$('engine').value==='mpl';
     const library=(mpl?figures.ready():loadLibrary()).then(()=>null,err=>err);
-    const referenceData=await referenceLines(ds,refs,keys,run);
-    if(rev!==state.revision)return;
-    progress.value++;
     for(let i=0;i<styles.length;i+=6){
       await Promise.all(styles.slice(i,i+6).map(async (item,j)=>{
         const e=item.e;
         const records=await readJSON('plots/'+ds+'/'+e.id+'.bin');
-        const runs=records.filter((r,pos)=>runSet(e).has(pos)&&(run==='all'||pos===Number(run))&&(!cv||r.curve));
-        data[i+j]={...item,runs,drawn:0};
+        const runs=runChoices.select(records,runSet(e),run).filter(r=>!cv||r.curve);
+        // Decorate only the plotted label, never the saved experiment name.
+        const name=item.name+(run!=='all'&&runs.length?' · #'+runs[0].position:'');
+        data[i+j]={...item,name,runs,drawn:0};
         if(rev===state.revision)progress.value++;
       }));
       if(rev!==state.revision)return;
     }
+    const bestMode=runChoices.modes.get(run);
+    const bestSeeds=bestMode?new Set(data.flatMap(d=>d.runs.map(r=>r.seed))):null;
+    const referenceData=await referenceLines(ds,refs,keys,run,bestSeeds);
+    if(rev!==state.revision)return;
+    progress.value++;
     const loadError=await library;
     if(rev!==state.revision)return;
     if(loadError){
@@ -382,7 +386,9 @@ async function redraw({keepEditor=false}={}){
       if(rev!==state.revision)return;
     }
     const shown=data.filter(item=>item.runs.length);
-    if(!shown.length&&!referenceData.lines.length)throw Error(referenceData.warnings.join('。')||(cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。'));
+    const missingRun=bestMode?'勾選的 seed 沒有有效的最終驗證 '+(bestMode.column===1?'HV':'IGD')+' 分數。':
+      cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。';
+    if(!shown.length&&!referenceData.lines.length)throw Error(referenceData.warnings.join('。')||missingRun);
     const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent),font:{size:16},x:.5},
       margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
       showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
@@ -418,7 +424,7 @@ async function redraw({keepEditor=false}={}){
     if(rev!==state.revision)return;
     await settingsTransfer.restoreChart();
     if(rev!==state.revision)return;
-    feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體缺少選定的 run 或歷程，已略過。';
+    feedback.textContent=items.length===shown.length?'':(items.length-shown.length)+' 個變體已略過。'+missingRun;
     if(layout.meta?.styledParallel)feedback.textContent+='自訂線條時，請勾選「固定指標與順序」並用箭頭移動座標軸。';
     if(referenceData.warnings.length)feedback.textContent+=referenceData.warnings.join('。');
     $('caption').textContent=caption;$('download').disabled=false;
