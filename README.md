@@ -8,7 +8,7 @@
 
 前三個圖表頁面預設使用 Matplotlib。首次開啟時，瀏覽器會從 jsDelivr 載入 Pyodide 0.29.3 與繪圖套件。可拖曳平移、滾輪縮放或雙擊還原視野。若套件無法載入，頁面會切換到 Plotly，也可以自行選擇繪圖引擎。
 
-三個圖表頁面的 Run 選單都可依最終驗證分數選擇最佳或最差 run。best HV run 取最高 HV，best IGD run 取最低 IGD，worst HV run 取最低 HV，worst IGD run 取最高 IGD。各實驗只比較勾選的 seed，同分取清單位置較前者。圖例的 #N 為從 0 起算的原清單位置。收斂曲線兩張圖使用同一個 run，參考 Front 依各實驗選到的 seed 去重顯示。
+三個圖表頁面的 Run 選單都可依最終驗證分數選取 run。best HV run 取最高 HV，best IGD run 取最低 IGD，worst HV run 取最低 HV，worst IGD run 取最高 IGD。median HV run 和 median IGD run 分別取最接近該實驗 HV 或 IGD 中位數的實際 run。各實驗只比較勾選的 seed，同分或等距時取清單位置較前者。圖例的 #N 為從 0 起算的原清單位置。收斂曲線兩張圖使用同一個 run，參考 Front 依各實驗選到的 seed 去重顯示。
 
 網站以 Cookie 記住頁面和基本繪圖選項，以瀏覽器的 localStorage 保存實驗勾選、seed、參考 Front、座標、圖例、線條和相關係數設定。按「鎖定」可退出展示並保留偏好。在「複製設定」底部按「刪除 Cookie」並確認後，會清除這個瀏覽器的本站偏好並保持登入。
 
