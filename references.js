@@ -34,9 +34,9 @@ function refreshReferenceCount() {
     panel.querySelector('.ref-selected').textContent=count?' · 已選 '+count:'';
   }
   $('refNote').textContent=$('front').value==='last_gen'?'參考資料只套用於菁英 archive。':
-    runChoices.modes.has($('run').value)?(activePage==='validation'?
-      '優先對應實驗選出的 seed。沒有有效實驗分數時，各參考 Front 依 Benchmark 的 Error 與 FLOPs 獨立評選 run。':
-      '依各實驗選出的 run 顯示參考點，相同 seed 只畫一次。'):
+    runChoices.modes.has($('run').value)?
+      '優先對應實驗選出的 seed。沒有有效實驗分數時，各參考 Front 依 Benchmark 的 Error 與 FLOPs 獨立評選 run。'+
+      (activePage==='search'?'驗證理想投影同分，取第一個可繪製的 run。':''):
     '依 Run 位置對應 seed，缺少快取不補算。';
 }
 function renderReferences(entries) {
@@ -193,6 +193,27 @@ function rankedReferenceSeed(ds,records,seeds,position,ideal){
   return runChoices.select(choices,new Set(choices.keys()),position)[0]?.seed;
 }
 
+async function rankedSearchSeed(ds,ref,records,keys,position,ideal){
+  // Only rank seeds that can actually be drawn on the current search axes.
+  const available=records.filter(row=>row.seed===ref.seeds[row.id]&&
+    row.columns[keys[0]]?.some((_,i)=>keys.every(k=>Number.isFinite(row.columns[k]?.[i]))));
+  if(!available.length)return;
+  // An ideal projection starts from the same validation front for every seed.
+  // Only the proxy coordinates vary, so the usual earliest-position tie rule applies.
+  if(ref.projection!==null)return available[0].seed;
+  const folder='references/'+ds+'/';
+  const entries=await readJSON(folder+'index.bin');
+  const validation=entries.find(e=>e.space==='validation'&&e.batch===ref.batch&&
+    e.projection===null&&referenceId(e)===referenceId(ref));
+  if(!validation?.counts.some(Boolean))return;
+  const rows=await readJSON(folder+validation.file+'.bin');
+  // Keep search-list order for ties. A missing validation row must never shift
+  // a score onto another seed, even if the two lists have different positions.
+  const bySeed=new Map(rows.filter(row=>row.seed===validation.seeds[row.id]).map(row=>[row.seed,row]));
+  const matched=available.map(row=>bySeed.get(row.seed)).filter(Boolean);
+  return rankedReferenceSeed(ds,matched,validation.seeds,position,ideal);
+}
+
 async function referenceLines(ds,refs,keys,position,selectedSeeds) {
   const lines=[],warnings=[],legend=[];
   const benchmarkFront=state.index.ideal[0];
@@ -207,13 +228,16 @@ async function referenceLines(ds,refs,keys,position,selectedSeeds) {
     const item={name:label,color,stroke,drawn:0};
     legend.push(item);
     let seeds=selectedSeeds;
-    if(seeds?.size===0&&r.space!=='validation'){warnings.push(name+' 需要勾選有最終分數的實驗');continue}
     if(!keys.every(k=>r.axes.includes(k))){warnings.push(name+' 缺少所選座標');continue}
     let records;
     try {records=await readJSON('references/'+ds+'/'+r.file+'.bin')}
     catch {warnings.push(name+' 讀取失敗');continue}
     if(seeds?.size===0){
-      const seed=rankedReferenceSeed(ds,records,r.seeds,position,benchmarkFront);
+      let seed;
+      if(r.space==='search'){
+        try {seed=await rankedSearchSeed(ds,r,records,keys,position,benchmarkFront)}
+        catch {warnings.push(name+' 讀取對應的驗證資料失敗');continue}
+      }else seed=rankedReferenceSeed(ds,records,r.seeds,position,benchmarkFront);
       if(seed==null){warnings.push(name+' 缺少評選所需的驗證座標或理想前緣');continue}
       seeds=new Set([seed]);
     }
