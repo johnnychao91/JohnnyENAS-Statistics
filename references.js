@@ -6,9 +6,10 @@ const referenceSource=r=>referenceSources[r.source==='v2'?0:1];
 // Preserve previously saved Archive selections and style keys.
 const referenceId=r=>(r.source==='v2'?'v2.':'')+String(r.projection??r.metrics.join(','));
 let refEntries=[],refRevision=0;
-function referenceName(r) {
+const searchAbbreviations={synflow:'S',logsynflow:'LS',jacov:'J',naswot:'N'};
+function referenceName(r,compact=false) {
   if(r.projection!==null)return '驗證理想 · '+valButtons[r.projection].textContent;
-  return ['FLOPs',...r.metrics.map(m=>'−'+m)].join(' vs ');
+  return ['FLOPs',...r.metrics.map(m=>'−'+(compact?searchAbbreviations[m]??m:m))].join(' vs ');
 }
 function activeReferences() {
   return activePage==='convergence'||$('front').value!=='archive'?[]:refEntries.filter(r=>r.selected);
@@ -18,7 +19,8 @@ function referenceStyles(){
   const result=activeReferences().map((r,i)=>{
     // Use the front definition, not its position in the list or the current seed.
     const key=['ref',prevDataset,r.space,r.batch,referenceId(r)].join('/');
-    return {key,name:referenceSource(r)+' · '+referenceName(r)+' · batch '+r.batch,color:colors[key]||palette[i%palette.length],source:r};
+    const name=referenceSource(r)+' · '+referenceName(r,r.space==='search')+' · batch '+r.batch;
+    return {key,name,color:colors[key]||palette[i%palette.length],source:r};
   });
   if(activePage==='validation'&&$('ideal').checked&&state.index.ideal[state.dimension]?.length){
     const key='ideal/'+prevDataset+'/'+state.dimension;
@@ -146,7 +148,7 @@ const validationBounds={
   'NAS201-IN16':[1.9534,55.03756,52.69,99.17]
 };
 function referenceScores(ds,columns,ideal){
-  const points=project({validation:columns},valKeys[0],true,true,false);
+  const {pts:points}=project({validation:columns},valKeys[0],true,true,false);
   if(!points.length||!validationBounds[ds])return null;
   const [xmin,xmax,ymin,ymax]=validationBounds[ds],legacy=ds==='NAS101';
   // Match NumPy's rounding at the legacy notebook's six-decimal boundaries.
@@ -242,6 +244,7 @@ async function referenceLines(ds,refs,keys,position,selectedSeeds) {
       seeds=new Set([seed]);
     }
     const positions=[];
+    let architectures=0;
     for(const row of records){
       const selected=seeds ? seeds.has(row.seed) : position==='all'||row.id===Number(position);
       if(!selected)continue;
@@ -252,12 +255,15 @@ async function referenceLines(ds,refs,keys,position,selectedSeeds) {
       const mapped=r.space==='validation'||r.projection!==null||r.metrics.length>1;
       if(!mapped)pts.sort((a,b)=>a[0]-b[0]);
       const lineName=label+' · #'+row.id+' · seed '+row.seed;
-      lines.push({name:lineName,color,stroke,pts,seed:row.seed,reference:true,mapped});
+      architectures+=pts.length;
+      const runName=r.space==='search'?searchLegendName(lineName,pts.length):lineName;
+      lines.push({name:runName,color,stroke,pts,seed:row.seed,reference:true,mapped});
       if(position!=='all')item.name=lineName;
       positions.push('#'+row.id);
       item.drawn++;
     }
     if(seeds&&positions.length>1)item.name=label+' · '+positions.join('、');
+    if(r.space==='search')item.name=searchLegendName(item.name,architectures,item.drawn);
     const missing=(seeds?.size??(position==='all'?r.seeds.length:1))-item.drawn;
     if(missing)warnings.push(name+' 有 '+missing+' 個 run 缺少參考點');
   }

@@ -99,21 +99,30 @@ function convergence(data,traces,layout,model){
 function axis(text){return {title:{text},automargin:true,gridcolor:'#e5ecea',zeroline:false,ticks:'outside',tickcolor:'#9cb4ab'}}
 function project(s,keys,val,filter,last){
   const table=val?s.validation:s.search;
-  if(keys.some(k=>!table[k]))return [];
+  if(keys.some(k=>!table[k]))return {pts:[],count:0};
   const rows=table[keys[0]].map((_,i)=>last&&s.ranks&&s.ranks[i]!==0?null:keys.map(k=>table[k][i]))
     .filter(p=>p&&p.every(finite));
   const compare=(a,b)=>{for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]-b[i];return 0};
   rows.sort(compare);
   const out=[];
-  for(const [i,p] of rows.entries()){
-    if(i&&!compare(rows[i-1],p))continue;
+  let count=0;
+  for(let i=0;i<rows.length;){
+    // Multiple architectures may share one projected point. Keep its
+    // multiplicity only if the point survives the current front filter.
+    const start=i,p=rows[i++];
+    while(i<rows.length&&!compare(p,rows[i]))i++;
     if(filter||last){
       if(keys.length===2){if(out.length&&p[1]>=out.at(-1)[1])continue}
       else if(out.some(a=>p.every((v,j)=>v>=a[j])))continue;
     }
     out.push(p);
+    count+=i-start;
   }
-  return out;
+  return {pts:out,count};
+}
+function searchLegendName(name,count,drawn=1){
+  if(!count)return name;
+  return name+' · '+(drawn>1?'累計 ':'')+count.toLocaleString('en-US')+' 個架構';
 }
 function normalized(a,mode){
   if(mode==='rank'){
@@ -210,12 +219,20 @@ function fronts(data,keys,traces,layout,references,model){
   const par=!val&&$('dimension').value==='parallel',space=keys.length===3&&!par;
   const lines=references.slice();
   let skipped=0,total=0;
-  for(const d of data)for(const r of d.runs){
-    const snapshot=r[$('front').value],pts=snapshot&&project(snapshot,keys,val,only,last);
-    if(!pts?.length){skipped++;continue}
-    d.drawn++;
-    total+=pts.length;
-    lines.push({name:d.name+($('run').value==='all'?' · #'+r.position:''),color:d.color,stroke:d.stroke,pts,seed:r.seed,position:r.position});
+  for(const d of data){
+    let architectures=0;
+    for(const r of d.runs){
+      const snapshot=r[$('front').value],projection=snapshot&&project(snapshot,keys,val,only,last);
+      if(!projection?.count){skipped++;continue}
+      const {pts,count}=projection;
+      d.drawn++;
+      total+=pts.length;
+      architectures+=count;
+      const label=d.name+($('run').value==='all'?' · #'+r.position:'');
+      lines.push({name:val?label:searchLegendName(label,count),color:d.color,stroke:d.stroke,pts,seed:r.seed,position:r.position});
+    }
+    // Matplotlib and parallel coordinates group all drawn runs by experiment.
+    if(!val)d.name=searchLegendName(d.name,architectures,d.drawn);
   }
   if(!lines.length)throw Error(par&&fixedAxes?'目前的資料無法同時提供所有固定指標。請調整勾選的指標或取消固定。':'沒有符合所選座標的實驗或參考資料。');
   if(model){
