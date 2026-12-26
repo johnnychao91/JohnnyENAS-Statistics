@@ -6,7 +6,7 @@
 
 [演化過程](https://johnnychao91.github.io/JohnnyENAS-Statistics/#evolution) 沿用實驗清單。先勾選實驗和 seed，再選擇一個 run 播放、跳到指定世代或統計區間內的連線與操作次數。展示版只載入精簡架構和世代。載入相符的本機 JSONL 或 JSONL.gz 可查看詳細分數與排名，檔案只在瀏覽器中讀取。
 
-[父代挑選模擬](https://johnnychao91.github.io/JohnnyENAS-Statistics/#simulation) 在 5,000 個合成架構上展示 Original 和七種特殊父代挑選方法。拖曳進度查看當代或累積分布，選取配對核對父代與子代。模擬與真實實驗資料分開。
+[演化功能模擬](https://johnnychao91.github.io/JohnnyENAS-Statistics/#simulation) 在 5,000 個合成架構上展示 PS 父代挑選和 ES 環境選擇。可分別設定兩者的啟用區間，拖曳進度查看親子配對、留存結果與截斷層。切換驗證與搜尋 Front 可從不同座標觀察同一批架構。模擬與真實實驗資料分開。
 
 [統計檢定](https://johnnychao91.github.io/JohnnyENAS-Statistics/#tests) 使用各實驗勾選的 run 最終 HV、IGD，分別做雙尾等變異獨立樣本 t 檢定。依原報告使用 0.05 除以實驗數為門檻。點選儲存格可核對兩邊的 seed、p 值與效果大小。
 

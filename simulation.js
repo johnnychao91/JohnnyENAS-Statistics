@@ -53,27 +53,168 @@ const parentSimulation=(()=>{
     const dx=Math.max(...xs)-x||1,dy=Math.max(...ys)-y||1;
     return p=>[(p.cost-x)/dx,(p.proxy-y)/dy];
   }
-  // In 2D, a front sorted by ascending cost has descending proxy loss.
-  function survivors(points){
+  const esMethods={
+    CD:{name:'擁擠距離',tip:'優先保留兩端，再依相鄰點的間距由大到小補滿名額。這是原本的留存規則。'},
+    NSGA3:{name:'參考方向',tip:'先補代表最少的方向。若該方向尚無代表，優先選距離最近的架構。'},
+    PCD:{name:'逐次剪枝',tip:'每次淘汰擁擠距離最小的架構，再重算間距，直到剩下的架構都能保留。'},
+    SPEA2_T:{name:'近鄰截斷',tip:'每次淘汰最近鄰距離最小的架構。距離相同時，依序比較第二、第三近的鄰居。'},
+    SDE:{name:'位移密度',tip:'從每個架構看鄰居，只計入鄰居較差的目標差距。逐次淘汰最近鄰距離最小者。'},
+    IBEA_EPS:{name:'ε 指標',tip:'用加性 ε 指標衡量其他候選造成的懲罰，每輪淘汰總懲罰最高者，再重新加總。'},
+    AD:{name:'架構多樣性',tip:'依六個基因的差異，優先選離已留存架構最遠者。距離相同或尚無留存者時，比較擁擠距離。'}
+  };
+  // Each 2-D layer is sorted by cost, with decreasing proxy loss. Equal
+  // vectors from different architectures belong to the same front.
+  function rankLayers(points){
     const layers=[];
     for(const p of distinct(points).sort(order())){
-      let layer=layers.find(l=>l.at(-1).proxy>p.proxy);
+      let layer=layers.find(l=>l.at(-1).proxy>p.proxy||
+        (l.at(-1).cost===p.cost&&l.at(-1).proxy===p.proxy));
       if(!layer){layer=[];layers.push(layer)}
       layer.push(p);
     }
-    const kept=[];
-    for(const layer of layers){
-      if(kept.length+layer.length>size){
-        const coords=layer.map(scale(layer));
-        const crowd=layer.map((p,i)=>[p,i===0||i===layer.length-1?Infinity:
-          coords[i+1][0]-coords[i-1][0]+coords[i-1][1]-coords[i+1][1]]);
-        kept.push(...crowd.sort((a,b)=>b[1]-a[1]).slice(0,size-kept.length).map(pair=>pair[0]));
-        break;
-      }
-      kept.push(...layer);
-      if(kept.length===size)break;
+    return layers;
+  }
+  function crowding(layer){
+    const sorted=layer.slice().sort(order()),coords=sorted.map(scale(sorted)),scores=new Map();
+    for(let i=0,j;i<sorted.length;i=j){
+      j=i+1;
+      while(j<sorted.length&&sorted[j].cost===sorted[i].cost)j++;
+      const d=i===0||j===sorted.length?Infinity:
+        coords[j][0]-coords[i-1][0]+coords[i-1][1]-coords[j][1];
+      for(let k=i;k<j;k++)scores.set(sorted[k],d);
     }
-    return kept;
+    return scores;
+  }
+  function byCrowding(layer){
+    const score=crowding(layer);
+    return layer.slice().sort((a,b)=>score.get(b)-score.get(a));
+  }
+  function diverse(anchors,layer,slots){
+    const scores=crowding(layer),live=new Set(layer),chosen=[];
+    const nearest=new Map(layer.map(p=>[p,Infinity]));
+    function update(q){
+      for(const p of live)nearest.set(p,Math.min(nearest.get(p),hamming(p,q)));
+    }
+    anchors.forEach(update);
+    while(chosen.length<slots){
+      let best;
+      for(const p of live){
+        if(!best||nearest.get(p)>nearest.get(best)||
+           (nearest.get(p)===nearest.get(best)&&scores.get(p)>scores.get(best)))best=p;
+      }
+      chosen.push(best);live.delete(best);update(best);
+    }
+    return chosen;
+  }
+  function prune(layer,slots,mode){
+    if(mode==='PCD'){
+      const seen=new Set(),live=[],copies=[];
+      for(const p of layer){
+        (seen.has(p.cost)?copies:live).push(p); // Tied cost within a front implies tied proxy.
+        seen.add(p.cost);
+      }
+      if(live.length<=slots)return live.concat(copies).slice(0,slots);
+      while(live.length>slots){
+        const scores=crowding(live);
+        const drop=live.reduce((a,b)=>scores.get(a)<=scores.get(b)?a:b);
+        live.splice(live.indexOf(drop),1);
+      }
+      return live;
+    }
+    // Rows are focal points, columns are neighbors. For epsilon, store I(j,i).
+    const coords=layer.map(scale(layer)),live=layer.map((_,i)=>i);
+    const rows=coords.map(([x,y])=>coords.map(([u,v])=>mode==='IBEA_EPS'?Math.max(u-x,v-y):
+      mode==='SDE'?Math.hypot(Math.max(u-x,0),Math.max(v-y,0)):Math.hypot(u-x,v-y)));
+    if(mode==='IBEA_EPS'){
+      const c=Math.max(...rows.flat().map(Math.abs))||1;
+      for(const row of rows)for(let j=0;j<row.length;j++)row[j]=Math.exp(-row[j]/(.05*c));
+    }
+    function priority(i){
+      const values=live.filter(j=>j!==i).map(j=>rows[i][j]);
+      if(mode==='IBEA_EPS')return [-values.reduce((a,b)=>a+b,0)];
+      return mode==='SDE'?[Math.min(...values)]:values.sort((a,b)=>a-b);
+    }
+    function less(a,b){
+      for(let i=0;i<a.length;i++)if(a[i]!==b[i])return a[i]<b[i];
+      return false;
+    }
+    while(live.length>slots){
+      const scores=live.map(priority);
+      let drop=0;
+      for(let i=1;i<scores.length;i++)if(less(scores[i],scores[drop]))drop=i;
+      live.splice(drop,1);
+    }
+    return live.map(i=>layer[i]);
+  }
+  // Two-objective NSGA-III. Carry the ideal and ASF extremes across active
+  // generations and solve the 2x2 intercept system before associating niches.
+  function normalization(history,points,first){
+    const axes=['cost','proxy'];
+    const ideal=history.ideal=axes.map((k,i)=>Math.min(history.ideal?.[i]??Infinity,...points.map(p=>p[k])));
+    const worst=history.worst=axes.map((k,i)=>Math.max(history.worst?.[i]??-Infinity,...points.map(p=>p[k])));
+    const diff=p=>axes.map((k,i)=>p[k]-ideal[i]);
+    const candidates=(history.extremes||[]).concat(first);
+    history.extremes=axes.map((_,i)=>{
+      const asf=p=>Math.max(...diff(p).map((v,j)=>v<.001?0:v*(i===j?1:1e6)));
+      return candidates.reduce((a,b)=>asf(a)<=asf(b)?a:b);
+    });
+    const [[a,b],[c,d]]=history.extremes.map(diff),det=a*d-b*c;
+    let spans=[det/(d-b),det/(a-c)];
+    if(!spans.every((s,i)=>s>1e-6&&s+ideal[i]<=worst[i]))
+      spans=axes.map((k,i)=>Math.max(...first.map(p=>p[k]))-ideal[i]);
+    spans=spans.map((s,i)=>s>1e-6?s:Math.max(...points.map(p=>p[axes[i]]))-ideal[i]||1e-12);
+    return p=>diff(p).map((v,i)=>v/spans[i]);
+  }
+  function niching(anchors,layer,slots,normalize,rng,capacity){
+    const dirs=Array.from({length:capacity},(_,i)=>({x:i,y:capacity-1-i,n:0,items:[]}));
+    function associate(p){
+      const [x,y]=normalize(p);
+      let best,dist=Infinity;
+      for(const dir of dirs){
+        const d=Math.abs(x*dir.y-y*dir.x)/Math.hypot(dir.x,dir.y);
+        if(d<dist){best=dir;dist=d}
+      }
+      return {best,dist};
+    }
+    for(const p of anchors)associate(p).best.n++;
+    for(const p of layer){
+      const {best,dist}=associate(p);
+      best.items.push({p,dist});
+    }
+    const chosen=[];
+    while(chosen.length<slots){
+      const available=dirs.filter(d=>d.items.length),min=Math.min(...available.map(d=>d.n));
+      const round=shuffle(available.filter(d=>d.n===min),rng).slice(0,slots-chosen.length);
+      for(const dir of round){
+        dir.items=shuffle(dir.items,rng);
+        if(!dir.n)dir.items.sort((a,b)=>a.dist-b.dist);
+        chosen.push(dir.items.shift().p);dir.n++;
+      }
+    }
+    return chosen;
+  }
+  function selectES(points,mode,capacity,rng,history={}){
+    if(!Object.hasOwn(esMethods,mode))throw RangeError('Unknown ES mode');
+    const layers=rankLayers(points),kept=[];
+    if(!Number.isInteger(capacity)||capacity<2||capacity>layers.flat().length)
+      throw RangeError('Invalid population size');
+    const normalize=mode==='NSGA3'&&normalization(history,points,layers[0]);
+    let split=null;
+    for(const [i,layer] of layers.entries()){
+      const slots=capacity-kept.length;
+      if(!slots)break;
+      if(layer.length<=slots){kept.push(...layer);continue}
+      const cd=byCrowding(layer).slice(0,slots);
+      let chosen;
+      if(mode==='CD')chosen=cd;
+      else if(mode==='NSGA3')chosen=niching(kept,layer,slots,normalize,rng,capacity);
+      else if(mode==='AD')chosen=diverse(kept,shuffle(layer,rng),slots);
+      else chosen=prune(shuffle(layer,rng),slots,mode);
+      split={rank:i+1,layer,slots,changed:chosen.filter(p=>!cd.includes(p)).length};
+      kept.push(...chosen);
+      break;
+    }
+    return {kept,split,layers,mode};
   }
   const hamming=(p,q)=>p.genes.reduce((n,g,i)=>n+(g!==q.genes[i]),0);
   const distance=([x,y],[u,v])=>Math.hypot(x-u,y-v);
@@ -162,13 +303,14 @@ const parentSimulation=(()=>{
   }
   function create(opts){
     const points=landscape(opts.seed);
+    const esRng=random(opts.seed),history={};
     const init=shuffle(points,random(opts.seed^0x1458)).slice(0,size);
     const frames=[{pool:[],pairs:[],children:[],special:[],validation:[],active:false,stale:0}];
     const seen=new Set(init),improved=new Set();
     const state={pool:init,archive:front(init),previous:[],fresh:seen,first:new Set(),stale:0,
       best:init.reduce((a,b)=>a.proxy<b.proxy?a:b)};
     state.hv=hvScale(state.archive);
-    frames.push({...frames[0],validation:front(init,'error'),initial:init});
+    frames.push({...frames[0],validation:front(init,'error'),search:state.archive,initial:init});
     function advance(){
       const gen=frames.length-1,rng=random(opts.seed+Math.imul(gen,0x9e3779b1));
       const {pool,stale}=state;
@@ -199,20 +341,29 @@ const parentSimulation=(()=>{
         pairs.push(pair);
       }
       const validation=front([...frames.at(-1).validation,...children],'error');
-      frames.push({pool,pairs,children,special,validation,active,stale});
+      const enabled=(opts.esStart??0)<=gen&&gen<(opts.esEnd??100);
+      const es=selectES([...pool,...children],enabled?(opts.esMode??'CD'):'CD',size,esRng,history);
+      es.active=enabled;
+      // The synthetic model merges identical genotypes, retaining the parent identity.
+      const parents=new Set(pool),kept=new Set(es.kept);
+      es.parents=pool.filter(p=>kept.has(p));
+      es.children=children.filter(p=>!parents.has(p)&&kept.has(p));
+      es.rejected=es.layers.flat().filter(p=>!kept.has(p));
+      es.repeats=children.filter(p=>parents.has(p)).length;
       state.stale=best===state.best?stale+1:0;
       state.best=best;
       state.fresh=fresh;
       state.previous=state.archive;
       state.archive=front([...state.archive,...fresh]);
-      state.pool=survivors([...pool,...children]);
+      frames.push({pool,pairs,children,special,validation,search:state.archive,active,stale,es});
+      state.pool=es.kept;
     }
     function at(g){
       if(!Number.isInteger(g)||g<0||g>steps)throw RangeError('Invalid generation');
       while(frames.length<=g)advance();
       return frames[g];
     }
-    return {points,at,ideal:front(points,'error')};
+    return {points,at,ideal:front(points,'error'),searchIdeal:front(points)};
   }
-  return {size,steps,count,create,methods,front,hamming};
+  return {size,steps,count,create,methods,esMethods,selectES,front,hamming};
 })();
