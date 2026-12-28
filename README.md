@@ -18,4 +18,8 @@
 
 按「複製設定」可用 Ctrl+C 複製文字或匯出 JSON。在另一個瀏覽器登入後開啟同一視窗，以 Ctrl+V 貼上或匯入 JSON，再按「套用設定」。這會取代目的端的本站設定，可先匯出原設定備份。設定檔包括群組、實驗、seed、篩選文字和自訂圖例，不含登入資訊或實驗原檔。
 
+[論文庫](https://johnnychao91.github.io/JohnnyENAS-Statistics/#papers) 可在「資料狀態」選擇「可讀中英全文」。第一次開啟時請掃描私人閱讀卡，或在「解鎖中英全文」貼上閱讀碼。手機與電腦都可直接切換中文、英文及中英對照。插圖會按需載入，點圖片可放大。原始 PDF 請從原文來源查閱。
+
+閱讀碼獨立於展示站密碼。勾選記住此瀏覽器後，重新開啟網站可繼續閱讀。若要清除閱讀權限，可選「中英全文已解鎖 → 鎖定全文並忘記此裝置」，或使用網站的「鎖定」。閱讀權限不會隨複製設定轉移。
+
 圖表使用 [Noto Sans TC](https://github.com/google/fonts/tree/main/ofl/notosanstc) 的 400 字重，附有 [SIL 開放字型授權](NotoSansTC-OFL.txt) 及 [Plotly.js 授權](plotly.LICENSE.txt)。

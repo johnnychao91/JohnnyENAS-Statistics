@@ -124,7 +124,13 @@ async function enter(saved) {
   } finally {$('unlock').disabled=false}
 }
 $('entry').onsubmit=e=>{e.preventDefault();enter()};
-$('lock').onclick=()=>{try{sessionStorage.removeItem(storeKey)}catch{}location.reload()};
+$('lock').onclick=async()=>{
+  try{sessionStorage.removeItem(storeKey)}catch{}
+  if(typeof paperOnline!=='undefined'){
+    try{await paperOnline.lock()}catch{alert('無法移除這個瀏覽器的全文權限。共用裝置請清除本站資料。')}
+  }
+  location.reload();
+};
 $('clearCookies').onclick=()=>{
   if(!confirm('確定要刪除本站 Cookie 並清除本機設定嗎？\n這會清除實驗勾選、篩選條件、圖表樣式和相關係數設定，保留目前登入狀態。\n刪除後無法復原。如需備份，請先取消並匯出 JSON。'))return;
   try{

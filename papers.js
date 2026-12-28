@@ -94,7 +94,8 @@ const paperLibrary=(()=>{
     clearTimeout(timer);
     const years=catalog.map(p=>p.year);
     const answers=view.tab==='answers';
-    host.innerHTML='<section class="pb-top"><div class="section-head"><div class="row"><h1>ENAS 論文庫</h1><span class="pb-badge">ENAS map</span><span class="pb-muted">'+Math.min(...years)+'–'+Math.max(...years)+' · 共 '+catalog.length+' 篇</span>'+button('library',paperReader.label())+'</div><div id="pbTabs" class="row"></div></div>'+
+    const online=paperReader.onlineLabel();
+    host.innerHTML='<section class="pb-top"><div class="section-head"><div class="row"><h1>ENAS 論文庫</h1><span class="pb-badge">ENAS map</span><span class="pb-muted">'+Math.min(...years)+'–'+Math.max(...years)+' · 共 '+catalog.length+' 篇</span>'+(online?button('online',online,'class="primary"'):'')+button('library',paperReader.label())+'</div><div id="pbTabs" class="row"></div></div>'+
       (answers?'':'<div class="pb-filters"><label class="pb-query">關鍵字<input type="search" id="pbQuery" maxlength="400" placeholder="搜尋方法、論文、作者、指標或摘要" value="'+e(view.q)+'"></label>'+
         field('versions','ENAS map 版本','全部版本')+field('roles','收錄類別','全部文獻')+field('year','出版年份','全部年份')+
         field('venue','出處','所有出處')+select('access','資料狀態',[['','全部資料'],['read','可讀中英全文'],['pdf','建庫時有 PDF'],['meta','僅書目與摘記']])+button('reset','清除篩選')+'</div>')+
@@ -358,6 +359,7 @@ const paperLibrary=(()=>{
     const row=b.closest('[data-paper]'),p=index.get(row?.dataset.paper);
     const note=notes.find(n=>n.id===b.closest('[data-note]')?.dataset.note);
     switch(act){
+      case 'online':paperReader.access();break;
       case 'library':paperReader.library();break;
       case 'read':paperReader.open(p);break;
       case 'retry':show();break;

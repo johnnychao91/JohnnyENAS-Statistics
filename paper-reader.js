@@ -1,10 +1,12 @@
 'use strict';
-// The site indexes names locally. File bodies stay on the device and are read on demand.
+// Online encrypted articles and optional local files share the same bilingual reader.
 const paperReader=(()=>{
   const dialog=document.createElement('dialog');
   dialog.id='pr';dialog.setAttribute('aria-labelledby','prTitle');
   document.body.append(dialog);
   const offline=location.protocol==='file:'&&document.getElementById('prLocal');
+  const online=!offline&&typeof paperOnline!=='undefined'?paperOnline:null;
+  let loading;
   const entries=new Map(),matches=new Map(),lookup=new Map();
   let initialized=false,redraw,root,revision=0,current,mode='both',size=16,fromShelf=false,query='',observer;
   const blobs=new Set();
@@ -13,8 +15,9 @@ const paperReader=(()=>{
   const safeFile=s=>/^[^\\/:*?"<>|]+$/.test(s)&&s!=='.'&&s!=='..';
   const stem=s=>s.replace(/\.pdf$/i,'');
   const mapped=p=>matches.get(p.id)||[];
+  const preferred=p=>mapped(p).find(r=>r.dual)||online?.doc(p)||mapped(p)[0];
   function cancel(){
-    ++revision;observer?.disconnect();
+    ++revision;observer?.disconnect();loading?.abort();
     for(const url of blobs)URL.revokeObjectURL(url);
     blobs.clear();dialog.replaceChildren();
   }
@@ -99,6 +102,7 @@ const paperReader=(()=>{
   }
   async function init(catalog,refresh){
     redraw=refresh;
+    if(online)await online.init();
     if(initialized)return;
     initialized=true;
     for(const p of catalog)for(const id of [p.id,...p.localIds||[]])lookup.set(id,p);
@@ -112,7 +116,47 @@ const paperReader=(()=>{
     }catch{root=null}
   }
   function label(){
-    return entries.size?'本機全文 · '+[...matches.values()].filter(list=>list.some(x=>x.dual)).length+' 篇可對照':root?'重新授權本機全文':'連結本機全文';
+    return entries.size?'本機全文 · '+[...matches.values()].filter(list=>list.some(x=>x.dual)).length+' 篇可對照':root?'重新授權本機全文':online?'本機檔案（選用）':'連結本機全文';
+  }
+  async function access(article){
+    if(!online)return;
+    const rev=frame('線上中英全文');
+    dialog.className='pr-access';
+    const form=make('form',null,'pr-intro'),status=make('p');
+    status.setAttribute('role','status');dialog.append(form);
+    if(online.error){
+      form.append(make('p',online.error),btn('重新載入',async()=>{
+        await online.init();
+        if(rev===revision){redraw();if(!online.error)close()}
+      }));return;
+    }
+    if(online.ready){
+      form.append(make('p',online.saved?'這個瀏覽器已記住閱讀權限。':'本次使用期間已解鎖，關閉或重新整理網頁後需要再次輸入閱讀碼。'),
+        btn('鎖定全文並忘記此裝置',async()=>{
+          try{await online.lock();redraw();if(rev===revision)close()}
+          catch{status.textContent='無法清除閱讀權限，請檢查瀏覽器儲存設定。'}
+        }),status);return;
+    }
+    const input=make('input'),remember=make('input'),label=make('label','私人閱讀碼'),keep=make('label'),submit=make('button','解鎖','primary');
+    input.type='password';input.autocomplete='off';input.required=true;input.maxLength=64;
+    input.placeholder='貼上閱讀卡上的 32 位閱讀碼';input.spellcheck=false;
+    remember.type='checkbox';remember.checked=true;
+    label.append(input);keep.className='inline';keep.append(remember,'在這個瀏覽器記住我');
+    form.append(make('p',article?article.name:'每台裝置首次閱讀時，請輸入私人閱讀碼或用手機掃描閱讀卡。'),label,keep,
+      make('small','閱讀碼與展示站密碼不同。共用裝置請取消勾選。'),status,submit);
+    form.onsubmit=async e=>{
+      e.preventDefault();submit.disabled=true;status.textContent='驗證中…';
+      try{
+        await online.unlock(input.value,remember.checked);
+        input.value='';redraw();
+        if(rev!==revision)return;
+        if(remember.checked&&!online.saved)message('瀏覽器未能記住權限，本次仍可閱讀。');
+        if(article)read(article);else close();
+      }catch{
+        status.textContent='無法解鎖，請核對私人閱讀碼。';submit.disabled=false;input.select();
+      }
+    };
+    input.focus();
   }
   function library(){
     fromShelf=true;
@@ -181,6 +225,7 @@ const paperReader=(()=>{
     const u=URL.createObjectURL(f);blobs.add(u);return u;
   }
   async function decode(r){
+    if(r.online)return online.article(r);
     if(offline){
       const buf=Uint8Array.from(atob(r.packed),c=>c.charCodeAt(0));
       return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
@@ -194,10 +239,20 @@ const paperReader=(()=>{
     try{
       const name=img.dataset.src.replace(/^(?:\.\/)?images\//,'');
       if(!safeFile(name)||!/\.(?:jpe?g|png|webp)$/i.test(name))throw Error();
+      if(r.online){
+        const data=await online.image(r,name,loading.signal);
+        if(rev===revision){img.src=URL.createObjectURL(data);blobs.add(img.src)}
+        return;
+      }
       const ref=offline?r.imageBase+encodeURIComponent(name):r.images.get(name)||await r.imageFolder.getFileHandle(name);
       const src=await url(ref,rev);
       if(src&&rev===revision)img.src=src;
-    }catch{img.replaceWith(make('small','圖檔未找到，可開啟原文 PDF 檢視。'))}
+    }catch{
+      if(rev!==revision)return;
+      if(!r.online){img.replaceWith(make('small','圖檔未找到，可開啟原文 PDF 檢視。'));return}
+      const retry=btn('插圖載入失敗，點此重試',()=>{retry.replaceWith(img);showImage(img,r,rev)});
+      img.replaceWith(retry);
+    }
   }
   function typeset(tag,content,cls,block=false){
     const node=make(tag,null,cls),source=String(content??'');
@@ -222,10 +277,12 @@ const paperReader=(()=>{
     return node;
   }
   async function read(r){
+    if(r.online&&!online.ready)return access(r);
     const rev=frame(r.paper?.name||r.name,true);
+    loading=new AbortController();
     const menu=make('div',null,'pr-menu'),doc=make('div',null,'pr-doc');
     doc.tabIndex=0;doc.style.fontSize=size+'px';
-    const status=make('p','正在開啟本機全文…');
+    const status=make('p',r.online?'正在載入並解密全文…':'正在開啟本機全文…');
     doc.append(status);dialog.append(menu,doc);
     const buttons=[];
     const jump=make('select');jump.setAttribute('aria-label','前往章節');
@@ -246,18 +303,22 @@ const paperReader=(()=>{
       if(anchor)doc.scrollTop=anchor.offsetTop;
       memory.set('paperReaderSize',size);
     }
-    const many=r.paper?mapped(r.paper):[];
+    const many=r.paper&&!r.online?mapped(r.paper):[];
     if(many.length>1){
       const choose=make('select');choose.setAttribute('aria-label','檔案版本');
       for(const x of many)choose.add(new Option(x.name,x.name,false,x===r));
       choose.onchange=()=>read(entries.get(choose.value));menu.append(choose);
     }
-    const text=r.json||r.packed||r.en||r.zh;
+    const text=r.online||r.json||r.packed||r.en||r.zh;
     if(text){
       for(const [code,title] of [['zh','中文譯文'],['en','英文原文'],['both','中英對照']]){
         const b=btn(title,()=>apply(code));b.dataset.mode=code;buttons.push(b);menu.append(b);
       }
       menu.append(jump,btn('字－',()=>zoom(-1)),btn('字＋',()=>zoom(1)));
+    }
+    if(r.online&&r.paper.url?.startsWith('https://')){
+      const a=make('a',r.paper.search?'搜尋原文 ↗':'原文來源 ↗');
+      a.href=r.paper.url;a.target='_blank';a.rel='noopener noreferrer';menu.append(a);
     }
     for(const [ref,title] of [[r.pdf,'原文 PDF'],[r.zhpdf,'譯文 PDF']]){
       if(!ref)continue;
@@ -321,8 +382,12 @@ const paperReader=(()=>{
       const font=memory.get('paperReaderSize',16);
       size=Number.isInteger(font)&&font>=13&&font<=26?font:16;doc.style.fontSize=size+'px';
       doc.scrollTop=0;
-    }catch{if(rev===revision)doc.textContent='讀取失敗，請重新連結資料夾或開啟上方 PDF。'}
+    }catch{
+      if(rev!==revision)return;
+      if(r.online)doc.replaceChildren(make('p','全文暫時無法載入，請檢查網路或開啟原文來源。'),btn('重試',()=>read(r)));
+      else doc.textContent='讀取失敗，請重新連結資料夾或開啟上方 PDF。';
+    }
   }
-  return {init,label,library,close,has:p=>mapped(p).length>0,bilingual:p=>mapped(p).some(x=>x.dual),
-    open(p){fromShelf=false;const r=mapped(p)[0];if(r)read(r);else library()}};
+  return {init,label,library,close,access,onlineLabel:()=>online?.label(),has:p=>!!preferred(p),bilingual:p=>!!preferred(p)?.dual,
+    open(p){fromShelf=false;const r=preferred(p);if(r)read(r);else library()}};
 })();
