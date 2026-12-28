@@ -94,8 +94,9 @@
 .pb-basis{margin:8px 0}
 .pb-compose{display:grid;gap:12px;padding-top:10px}
 #papers textarea{font:14px/1.6 "Segoe UI","Microsoft JhengHei",sans-serif;resize:vertical;color:inherit;border:1px solid #bad1c8;padding:8px 10px;border-radius:6px;width:100%;min-width:0}
-#pbApi,#pbManual{display:grid;gap:10px;background:var(--light);border:1px solid var(--edge);padding:12px;border-radius:8px}
-#pbApi p,#pbNotice{font-size:13px}
+#pbManual{display:grid;gap:10px;background:var(--light);border:1px solid var(--edge);padding:12px;border-radius:8px}
+#pbNotice,#pbManual p{font-size:13px;margin:0}
+#pbPrompt{white-space:pre-wrap;overflow-wrap:anywhere}
 #pbHistory article{margin:16px 0;padding:14px;border:1px solid var(--edge);border-radius:8px;scroll-margin-top:70px;overflow-wrap:anywhere}
 .pb-prose{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px 0;line-height:1.8}
 #papers #pbFind{width:min(380px,100%)}
@@ -136,7 +137,7 @@
  .pb-tags{grid-column:2/4;grid-row:3}
  .pb-star{grid-column:3}
  .pb-detail{padding:10px}
- #pbTray{gap:4px;font-size:12px;padding:8px 6px;bottom:8px}
+ #pbTray{gap:4px;font-size:12px;padding:8px 6px;bottom:8px;flex-wrap:wrap}
  #pbTray button{padding:6px 5px;font-size:12px}
  #pbTray strong{margin:0}
  #pbNotes article{flex-wrap:wrap}

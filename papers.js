@@ -12,7 +12,8 @@ const paperLibrary=(()=>{
   const uniq=xs=>[...new Set(xs)];
   let catalog=[],index=new Map(),texts=new Map(),links=new Map(),matching=[],view={...defaults};
   let selected=new Set(),marked=new Set(),stars=new Set(),notes=[],answerSearch='',openRows=new Set(),folded=new Set();
-  let timer,request,revision=0,discussion=[],dialogPapers=[],sourceQuestion='';
+  let timer,revision=0,discussion=[],dialogPapers=[],sourceQuestion='';
+  const promptLabel='生成 Codex 提問 Prompt';
   const snapshot=()=>({...view,selected:[...selected]});
   function valid(v){
     return v&&Object.hasOwn(labels,v.tab)&&typeof v.onlyStars==='boolean'&&
@@ -60,13 +61,15 @@ const paperLibrary=(()=>{
         links.set(p.id,[]);
       }
       for(const p of data)for(const id of p.parents)links.get(id)?.push(p.id);
-      layout();
+      await paperReader.init(data,()=>{if(activePage==='papers')layout()});
+      if(token===revision)layout();
     }catch(err){
       if(token===revision)host.innerHTML='<section>論文庫載入失敗，請確認網路後重試。 '+button('retry','重新載入')+'</section>';
       console.error(err);
     }
   }
   function leave(){
+    paperReader.close();
     ++revision;clearTimeout(timer);
     if($('pbDialog')?.open)$('pbDialog').close();
     resetDialog();host.replaceChildren();
@@ -91,10 +94,10 @@ const paperLibrary=(()=>{
     clearTimeout(timer);
     const years=catalog.map(p=>p.year);
     const answers=view.tab==='answers';
-    host.innerHTML='<section class="pb-top"><div class="section-head"><div class="row"><h1>ENAS 論文庫</h1><span class="pb-badge">ENAS map</span><span class="pb-muted">'+Math.min(...years)+'–'+Math.max(...years)+' · 共 '+catalog.length+' 篇</span></div><div id="pbTabs" class="row"></div></div>'+
+    host.innerHTML='<section class="pb-top"><div class="section-head"><div class="row"><h1>ENAS 論文庫</h1><span class="pb-badge">ENAS map</span><span class="pb-muted">'+Math.min(...years)+'–'+Math.max(...years)+' · 共 '+catalog.length+' 篇</span>'+button('library',paperReader.label())+'</div><div id="pbTabs" class="row"></div></div>'+
       (answers?'':'<div class="pb-filters"><label class="pb-query">關鍵字<input type="search" id="pbQuery" maxlength="400" placeholder="搜尋方法、論文、作者、指標或摘要" value="'+e(view.q)+'"></label>'+
         field('versions','ENAS map 版本','全部版本')+field('roles','收錄類別','全部文獻')+field('year','出版年份','全部年份')+
-        field('venue','出處','所有出處')+select('access','資料狀態',[['','全部資料'],['pdf','有本機 PDF'],['meta','僅書目與摘記']])+button('reset','清除篩選')+'</div>')+
+        field('venue','出處','所有出處')+select('access','資料狀態',[['','全部資料'],['read','可讀中英全文'],['pdf','建庫時有 PDF'],['meta','僅書目與摘記']])+button('reset','清除篩選')+'</div>')+
       '</section><div id="pbGrid" '+(answers?'':'class="pb-grid"')+'><aside id="pbSide" '+(answers?'hidden':'')+'></aside><div id="pbMain"></div></div><div id="pbTray"></div>'+
       '<dialog id="pbDialog" aria-labelledby="pbDialogTitle"></dialog>';
     $('pbDialog').onclose=resetDialog;
@@ -104,7 +107,7 @@ const paperLibrary=(()=>{
   }
   function test(p,words,skipTopic=false){
     return (!view.onlyStars||stars.has(p.id))&&(!view.year||+view.year===p.year)&&
-      (!view.access||p.full===(view.access==='pdf'))&&
+      (view.access==='read'?paperReader.bilingual(p):!view.access||p.full===(view.access==='pdf'))&&
       (!view.roles||(view.versions?p.byVersion[view.versions]:p.roles)?.includes(view.roles))&&
       ['versions','tags','authors','venue'].every(k=>!view[k]||skipTopic&&k==='tags'||[p[k]].flat().includes(view[k]))&&
       words.every(w=>texts.get(p.id).includes(w));
@@ -145,7 +148,7 @@ const paperLibrary=(()=>{
         '<input type="checkbox" data-check="'+p.id+'" aria-label="勾選 '+e(p.name)+'" '+(selected.has(p.id)?'checked':'')+'>'+
         button('expand','<strong>'+e(p.name)+'</strong><span>'+e(p.title)+'</span>','class="pb-title" aria-expanded="'+openRows.has(p.id)+'"')+
         '<div class="pb-by"><b>'+e(p.venue)+'</b><small>'+e(p.authors[0]||'未列名')+(p.authors.length>1?' 等':'')+'</small></div>'+
-        '<div class="pb-tags">'+p.tags.slice(0,2).map(t=>'<span>'+e(t)+'</span>').join('')+'</div>'+
+        '<div class="pb-tags">'+(paperReader.has(p)?button('read',paperReader.bilingual(p)?'中英閱讀':'原文 PDF','class="pb-read"'):'')+p.tags.slice(0,2).map(t=>'<span>'+e(t)+'</span>').join('')+'</div>'+
         star(p)+'</div><div class="pb-detail" '+(openRows.has(p.id)?'> '+detail(p):'hidden>')+'</div></article>').join('')+'</details>').join('')+'</section>';
   }
   function star(p){
@@ -156,17 +159,17 @@ const paperLibrary=(()=>{
   const status=p=>p.versions.map(v=>v+' '+p.byVersion[v].join(' / ')).join('、')+' · '+(p.full?'有本機 PDF':'僅書目與摘記');
   function detail(p){
     const related=uniq([...p.parents,...links.get(p.id)]).map(id=>index.get(id)).filter(Boolean);
-    return '<div class="section-head"><b>'+e(p.venue)+' · '+p.year+'</b>'+external(p)+'</div>'+
+    return '<div class="section-head"><b>'+e(p.venue)+' · '+p.year+'</b><div class="row">'+(paperReader.has(p)?button('read',paperReader.bilingual(p)?'閱讀譯文與原文':'閱讀原文 PDF','class="primary"'):button('library','本機全文'))+external(p)+'</div></div>'+
       '<div class="pb-authors">'+(p.authors.map(s=>pick('authors',s,s)).join('')||'此版本未列名作者')+'</div>'+
       '<div class="pb-muted">'+e(status(p))+' · '+e(p.tags.join('、'))+'</div><p><b>'+(p.brief?'題名導讀':'中文摘要')+'　</b>'+e(p.summary)+'</p>'+
       (Object.keys(p.fields).length?'<details><summary>方法與比較欄位</summary><dl>'+Object.entries(p.fields).map(([k,v])=>'<dt>'+e(k)+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl></details>':'')+
       (related.length?'<details><summary>關聯文獻（'+related.length+'）</summary><div class="row">'+related.map(q=>button('locate',e(q.name)+' · '+q.year,'data-id="'+q.id+'"')).join('')+'</div></details>':'')+
-      '<div class="row">'+button('one','針對這篇提問','class="primary"')+button('cite','複製書目')+'</div>';
+      '<div class="row">'+button('one',promptLabel,'class="primary"')+button('cite','複製書目')+'</div>';
   }
   function tray(){
     const t=$('pbTray');
     t.hidden=!selected.size;
-    t.innerHTML=selected.size?'<strong>已選 '+selected.size+' 篇</strong>'+button('compare','彙整比較')+button('ask','向 Claude 提問','class="primary"')+button('clear','清除勾選'):'';
+    t.innerHTML=selected.size?'<strong>已選 '+selected.size+' 篇</strong>'+button('compare','彙整比較')+button('ask',promptLabel,'class="primary"')+button('clear','清除勾選'):'';
   }
   function locate(ids){
     Object.assign(view,filters,{tab:'list',onlyStars:false});
@@ -178,7 +181,6 @@ const paperLibrary=(()=>{
 
   const papers=()=>[...selected].map(id=>index.get(id)).filter(Boolean);
   function resetDialog(){
-    request?.abort();request=null;
     if($('pbDialog'))$('pbDialog').replaceChildren();
     discussion=[];dialogPapers=[];sourceQuestion='';
   }
@@ -195,7 +197,7 @@ const paperLibrary=(()=>{
     if(!ps.length){$('pbDialog').close();return}
     const fields=[['出版',p=>p.year+' · '+p.venue],['作者',p=>p.authors.join('、')],['主題',p=>p.tags.join('、')],['收錄',status],['摘要',p=>(p.brief?'題名導讀 · ':'')+p.summary],
       ...fieldOrder.filter(k=>ps.some(p=>p.fields[k])).map(k=>[k,p=>p.fields[k]])];
-    dialog('彙整比較 · '+ps.length+' 篇','<div class="section-head pb-modal-intro"><span>橫向比較 ENAS map 欄位。空白以「未收錄」標示。</span>'+button('ask','比較與提問','class="primary"')+'</div>'+
+    dialog('彙整比較 · '+ps.length+' 篇','<div class="section-head pb-modal-intro"><span>橫向比較 ENAS map 欄位。空白以「未收錄」標示。</span>'+button('ask',promptLabel,'class="primary"')+'</div>'+
       '<div class="pb-scroll"><table class="pb-compare"><thead><tr><th>項目</th>'+ps.map((p,i)=>'<th>['+(i+1)+'] '+e(p.name)+' '+button('drop','移除','data-id="'+p.id+'"')+'</th>').join('')+'</tr></thead><tbody>'+
       '<tr><th>論文</th>'+ps.map(p=>'<td>'+e(p.title)+'<br>'+external(p)+'</td>').join('')+'</tr>'+
       fields.map(([name,fn])=>'<tr><th>'+e(name)+'</th>'+ps.map(p=>'<td>'+(fn(p)?e(fn(p)):'<span class="pb-muted">未收錄</span>')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>');
@@ -203,26 +205,26 @@ const paperLibrary=(()=>{
   function ask(ps){
     if(!ps.length)return;
     dialogPapers=ps;
-    dialog('論文問答 · '+ps.length+' 篇',
+    dialog('Codex 提問 Prompt · '+ps.length+' 篇',
       '<details class="pb-basis"><summary>查看提問依據</summary>'+ps.map((p,i)=>'<p>['+(i+1)+'] '+e(p.name)+' · '+p.year+' · '+external(p)+'<br>'+e(p.summary)+'</p>').join('')+'</details>'+
-      '<div id="pbHistory"></div><div class="pb-compose"><label>回答方式<select id="pbMode"><option value="manual">Claude 網頁 · 複製提問與貼回答案</option><option value="local">本機整理 · 依欄位摘錄</option><option value="api">Claude API · 直接提問</option></select></label>'+
-      '<div id="pbApi" hidden><p>這是公開網頁。僅在信任的裝置上使用，建議優先採用複製提問。金鑰僅本次視窗使用。送出會將勾選的摘記、問題及最近四輪對話傳給 Anthropic，可能產生費用。</p>'+
-      '<label>API 金鑰<input id="pbKey" type="password" autocomplete="off"></label><label>模型名稱<input id="pbModel" value="claude-sonnet-5-6" autocomplete="off"></label></div>'+
+      '<div id="pbHistory"></div><div class="pb-compose"><label>整理方式<select id="pbMode"><option value="codex">Codex 提問 Prompt</option><option value="local">本機整理 · 依欄位摘錄</option></select></label>'+
       '<div class="row">'+['比較研究方法與限制','比較父代挑選與環境選擇','比較指標與資料集','撰寫文獻回顧'].map(s=>button('example',s)).join('')+'</div>'+
       '<label>問題<textarea id="pbQ" rows="3" maxlength="8000" placeholder="想了解哪些做法或研究結果？"></textarea></label>'+
-      '<div class="section-head">'+button('new','新對話')+button('send','產生提問內容','class="primary" id="pbSend"')+'</div>'+
-      '<div id="pbManual" hidden><label>提問內容（含文獻編號）<textarea rows="5" id="pbPrompt" readonly></textarea></label>'+
-      '<div class="row">'+button('copyPrompt','複製提問')+'<a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">開啟 Claude ↗</a></div>'+
-      '<label>貼回 Claude 的回答<textarea id="pbPaste" rows="6" placeholder="Ctrl+V 貼上回答"></textarea></label>'+button('accept','加入對話','class="primary"')+'</div>'+
-      '<p id="pbNotice" role="status"></p></div>',true);
-    updateMode();$('pbQ').focus();
+      '<label id="pbInclude" class="inline" hidden><input id="pbContext" type="checkbox" checked>附上最近 4 輪對話</label>'+
+      '<div class="section-head">'+button('new','新對話')+button('send',promptLabel,'class="primary" id="pbSend"')+'</div>'+
+      '<p id="pbNotice" role="status"></p>'+
+      '<div id="pbManual" hidden><label>Codex Prompt（含編號書目與方法摘記）<textarea rows="7" id="pbPrompt" readonly spellcheck="false"></textarea></label>'+
+      '<div class="row">'+button('copyPrompt','複製 Prompt','class="primary"')+button('downloadPrompt','下載 Markdown')+'</div>'+
+      '<label>貼回 Codex 的回答<textarea id="pbPaste" rows="4" placeholder="貼上後加入對話，即可儲存或繼續追問"></textarea></label>'+button('accept','加入對話')+'</div></div>',true);
+    $('pbQ').value=ps.length===1?'整理這篇論文的研究問題、方法、主要發現與限制。':'比較這些論文的研究方法、評估指標、實驗條件與限制。';
+    generate(false);
   }
   function updateMode(){
-    const m=$('pbMode').value;
-    $('pbApi').hidden=m!=='api';$('pbManual').hidden=true;
-    if(m!=='api')$('pbKey').value='';
-    $('pbSend').textContent={manual:'產生提問內容',api:'送出至 Claude',local:'整理摘記'}[m];
-    $('pbNotice').textContent={manual:'產生後複製內容到 Claude，再貼回回答即可儲存。',api:'請先核對模型和費用。',local:'不連網。依問題中的關鍵字列出相符欄位，未收錄的內容請查閱原文。'}[m];
+    const local=$('pbMode').value==='local';
+    $('pbInclude').hidden=local||!discussion.length;
+    $('pbManual').hidden=true;
+    $('pbSend').textContent=local?'整理摘記':promptLabel;
+    $('pbNotice').textContent=local?'依問題關鍵字列出相符欄位。':'輸入問題後按 Enter 生成 Prompt，Shift+Enter 換行。';
   }
   function extract(q){
     const topics=[
@@ -246,34 +248,18 @@ const paperLibrary=(()=>{
     discussion.push(item);
     $('pbHistory').insertAdjacentHTML('beforeend','<article><b>'+e(q)+'</b><div class="pb-prose">'+e(a)+'</div><div class="section-head"><small>'+e(mode)+'</small>'+
       button('save','存成我的答案','data-index="'+(discussion.length-1)+'"')+'</div></article>');
-    $('pbQ').value='';$('pbPaste').value='';$('pbManual').hidden=true;$('pbNotice').textContent='';
+    $('pbQ').value='';$('pbPaste').value='';updateMode();
     $('pbHistory').lastElementChild.scrollIntoView({block:'start'});
   }
-  async function send(){
+  function generate(select=true){
     const q=$('pbQ').value.trim(),m=$('pbMode').value;
     if(!q){$('pbNotice').textContent='請先輸入問題。';$('pbQ').focus();return}
-    if(request)return;
     if(m==='local'){turn(q,extract(q),'本機摘記');return}
-    const content=paperIO.prompt(dialogPapers,discussion,q);
-    if(m==='manual'){
-      sourceQuestion=q;
-      $('pbManual').hidden=false;$('pbPrompt').value=content;$('pbPrompt').select();
-      $('pbNotice').textContent='可按 Ctrl+C 複製提問。';
-      $('pbManual').scrollIntoView({block:'nearest'});return;
-    }
-    const ctl=request=new AbortController();
-    const lock=flag=>{
-      for(const node of $('pbDialog').querySelectorAll('.pb-compose input,.pb-compose textarea,.pb-compose select,.pb-compose button'))node.disabled=flag;
-    };
-    lock(true);$('pbNotice').textContent='正在等待 Claude 回答，關閉視窗可取消。';
-    try{
-      const answer=await paperIO.claude($('pbKey').value,$('pbModel').value,content,ctl.signal);
-      if(ctl===request)turn(q,answer,'Claude · '+$('pbModel').value);
-    }catch(err){
-      if(ctl===request)$('pbNotice').textContent=err instanceof TypeError?'連線失敗，可改用「Claude 網頁」複製提問。':err.message;
-    }finally{
-      if(ctl===request){lock(false);request=null}
-    }
+    sourceQuestion=q;
+    $('pbPrompt').value=paperIO.prompt(dialogPapers,$('pbContext').checked?discussion:[],q);
+    $('pbManual').hidden=false;
+    $('pbNotice').textContent='已在本機生成。複製 Prompt 貼到 Codex，或下載 Markdown 當附件。';
+    if(select){$('pbPrompt').select();$('pbPrompt').scrollTop=0}
   }
   async function copy(text,field){
     try{
@@ -332,6 +318,7 @@ const paperLibrary=(()=>{
   }
   host.addEventListener('input',ev=>{
     const t=ev.target;
+    if(t.id==='pbQ'&&$('pbMode').value==='codex')updateMode();
     if(t.id==='pbQuery'){
       view.q=t.value;clearTimeout(timer);remember();timer=setTimeout(results,135);
     }
@@ -359,9 +346,10 @@ const paperLibrary=(()=>{
     }
     if(t.id==='pbFile'){restore(t.files[0]);t.value=''}
     if(t.id==='pbMode')updateMode();
+    if(t.id==='pbContext'&&!$('pbManual').hidden)generate(false);
   });
   host.addEventListener('keydown',ev=>{
-    if(ev.target.id==='pbQ'&&ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();send()}
+    if(ev.target.id==='pbQ'&&ev.key==='Enter'&&!ev.shiftKey&&!ev.isComposing){ev.preventDefault();generate()}
   });
   host.addEventListener('click',ev=>{
     const b=ev.target.closest('[data-act]');
@@ -370,6 +358,8 @@ const paperLibrary=(()=>{
     const row=b.closest('[data-paper]'),p=index.get(row?.dataset.paper);
     const note=notes.find(n=>n.id===b.closest('[data-note]')?.dataset.note);
     switch(act){
+      case 'library':paperReader.library();break;
+      case 'read':paperReader.open(p);break;
       case 'retry':show();break;
       case 'tab':
         view.tab=tab;
@@ -401,15 +391,19 @@ const paperLibrary=(()=>{
       case 'drop':selected.delete(id);checkVisible();compare();break;
       case 'close':$('pbDialog').close();break;
       case 'ask':ask(papers());break;
-      case 'example':$('pbQ').value=b.textContent;$('pbQ').focus();break;
-      case 'send':send();break;
+      case 'example':
+        $('pbQ').value=b.textContent;
+        if($('pbMode').value==='codex')generate(false);
+        $('pbQ').focus();break;
+      case 'send':generate();break;
       case 'new':
         if(discussion.length&&!confirm('要清除這段對話嗎？已儲存的答案會保留。'))return;
         discussion=[];$('pbHistory').replaceChildren();$('pbQ').value='';$('pbPaste').value='';updateMode();break;
       case 'copyPrompt':copy($('pbPrompt').value,'pbNotice');break;
+      case 'downloadPrompt':paperIO.download('ENAS_Codex_Prompt_'+dialogPapers.length+'.md',$('pbPrompt').value,'text/markdown;charset=utf-8');break;
       case 'accept':{
         const a=$('pbPaste').value.trim();
-        if(a)turn(sourceQuestion,a,'Claude · 貼回回答');else $('pbNotice').textContent='請先貼上回答。';
+        if(a)turn(sourceQuestion,a,'Codex · 貼回回答');else $('pbNotice').textContent='請先貼上回答。';
         break;
       }
       case 'save':{
