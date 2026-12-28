@@ -49,25 +49,44 @@ const studentTest=(()=>{
     const p=probability(t2,df);
     return {p,d,effect,direction,reject:p<=alpha,df,degenerate:!df||!ss};
   }
-  function matrix(items,metric){
+  // Each unordered hypothesis enters the family only once, before display filtering.
+  function adjust(pairs,mode){
+    if(!['none','bonferroni','holm','baseline'].includes(mode))throw Error('未知的檢定模式。');
+    const holm=mode==='holm'||mode==='baseline';
+    if(holm)pairs.sort((a,b)=>a.p-b.p);
+    let previous=0;
+    for(const [i,pair] of pairs.entries()){
+      const factor=holm?pairs.length-i:mode==='bonferroni'?pairs.length:1;
+      pair.adjusted=Math.min(1,Math.max(previous,pair.p*factor));
+      if(holm)previous=pair.adjusted;
+      pair.reject=pair.adjusted<=.05;
+    }
+  }
+  function matrix(items,metric,{mode='baseline',baseline=0}={}){
     const samples=items.map(item=>{
       const runs=item.runs.filter(r=>Number.isFinite(r[metric]));
       return {...sample(runs.map(r=>r[metric])),seeds:runs.map(r=>r.seed)};
     });
-    const count=samples.filter(s=>s.n).length,alpha=count>=2 ? .05/count : null;
+    const pairs=[];
     const rows=samples.map(()=>Array(items.length).fill(null));
-    let significant=0,compared=0,degenerate=0;
+    let degenerate=0;
     for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
       // As in the text report, the later experiment (row j) is evaluated against column i.
-      const pair=compare(samples[i],samples[j],metric,alpha);
+      const pair=compare(samples[i],samples[j],metric,.05);
       if(!pair)continue;
       rows[j][i]=pair;
-      rows[i][j]={...pair,direction:-pair.direction};
-      compared++;
-      if(pair.reject)significant++;
+      if(items[i].included!==false&&items[j].included!==false&&
+          (mode!=='baseline'||i===baseline||j===baseline))pairs.push(pair);
+      else {pair.reject=null;pair.adjusted=null}
       if(pair.degenerate)degenerate++;
     }
-    return {metric,samples,rows,alpha,count,compared,significant,degenerate};
+    adjust(pairs,mode);
+    for(let i=0;i<items.length;i++)for(let j=0;j<i;j++){
+      const pair=rows[i][j];
+      if(pair)rows[j][i]={...pair,direction:-pair.direction};
+    }
+    return {metric,samples,rows,alpha:.05,compared:pairs.length,
+      significant:pairs.filter(p=>p.reject).length,degenerate};
   }
-  return {sample,compare,matrix};
+  return {sample,compare,matrix,adjust};
 })();

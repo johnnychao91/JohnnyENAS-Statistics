@@ -5,13 +5,15 @@ const experimentTests=(()=>{
   const heading=metric=>metric+(metric==='HV'?'（越大越好）':'（越小越好）');
   const relation=d=>d>0?'較佳':d<0?'較差':'相近';
   const field=()=>$('testValue').value;
-  const label=()=>field()==='p'?'p 值':'Cohen’s d';
+  const label=()=>field()==='d'?'Cohen’s d':field()==='p'||report.mode==='none'?'原始 p 值':'校正後 p 值';
   const formatP=p=>String(Number(p.toPrecision(4)));
   const summary=s=>s.n?s.mean.toFixed(6)+' ± '+s.std.toFixed(6):'無有效分數';
-  const value=c=>!c?'N/A':(field()==='p'?formatP(c.p):c.d.toFixed(3))+(c.degenerate?' †':'');
-  const decision=c=>c.reject?'達顯著，拒絕 H₀':'未達顯著，未拒絕 H₀';
+  const value=c=>!c?'N/A':field()==='adjusted'&&c.adjusted===null?'—':
+    (field()==='d'?c.d.toFixed(3):formatP(field()==='p'?c.p:c.adjusted))+(c.degenerate?' †':'');
+  const decision=c=>c.reject===null?'未納入檢定':c.reject?'達顯著，拒絕 H₀':'未達顯著，未拒絕 H₀';
+  const familyText=m=>'α = 0.05 · 校正範圍內 '+m.significant+' / '+m.compared+' 組達顯著';
   function color(c){
-    if(!c)return '#f4f6f5';
+    if(!c||c.reject===null)return '#f4f6f5';
     const end=c.direction<0?[248,104,107]:[99,190,123];
     const intensity=c.direction?Math.min(c.d,1):0;
     return 'rgb('+[255,236,142].map((v,i)=>Math.round(v+(end[i]-v)*intensity)).join(',')+')';
@@ -20,7 +22,8 @@ const experimentTests=(()=>{
     const row=report.items[i],col=report.items[j],c=m.rows[i][j];
     const prefix=row.name+' 相較於 '+col.name;
     if(!c)return prefix+' · 缺少有效分數';
-    return prefix+' · '+m.metric+' 平均表現'+relation(c.direction)+' · p = '+formatP(c.p)+
+    return prefix+' · '+m.metric+' 平均表現'+relation(c.direction)+' · 原始 p = '+formatP(c.p)+
+      (c.adjusted!==null&&report.mode!=='none'?' · 校正後 p = '+formatP(c.adjusted):'')+
       ' · d = '+c.d.toFixed(3)+'（'+levels[c.effect]+'） · '+decision(c);
   }
   function matrix(m){
@@ -29,8 +32,7 @@ const experimentTests=(()=>{
     head.className='section-head';key.className='corr-legend';
     const headingText=heading(m.metric)+' · '+label();
     head.append(el('h2',headingText));
-    const stats=el('span',m.alpha===null?'可比較的實驗不足':
-      'α = '+String(Number(m.alpha.toPrecision(6)))+' · '+m.significant+' / '+m.compared+' 組達顯著');
+    const stats=el('span',m.compared?familyText(m):'範圍內無有效比較');
     const png=el('button','下載 PNG');
     png.onclick=()=>saveMatrix(m);
     key.append(stats,png);head.append(key);
@@ -38,20 +40,29 @@ const experimentTests=(()=>{
     table.setAttribute('aria-label',report.dataset+' '+headingText);
     header.append(el('th','實驗'));
     const body=table.createTBody();
-    for(const [i,item] of items.entries()){
+    for(const i of report.visible){
+      const item=items[i];
       const s=m.samples[i],col=el('th',item.name),title=el('th',item.name);
+      if(i===report.baseline){
+        col.className=title.className='control';
+        col.append(el('small','Baseline'));title.append(el('small','Baseline'));
+      }else if(!item.included){
+        col.append(el('small','範圍外'));title.append(el('small','範圍外'));
+      }
       col.append(el('small',summary(s)));col.scope='col';title.scope='row';
       title.append(el('small',s.n+' / '+item.runs.length+' runs'));
       title.title=col.title=item.name+' · '+details(item.e)+' · '+item.e.id;
       header.append(col);
       const tr=body.insertRow();tr.append(title);
-      for(const [j,c] of m.rows[i].entries()){
+      for(const j of report.visible){
+        const c=m.rows[i][j];
         const td=tr.insertCell();
         if(i===j){td.textContent='—';continue}
         td.style.backgroundColor=color(c);
         td.textContent=value(c);
         if(!c)continue;
         if(c.reject)td.className='paired';
+        if(c.reject===null)td.className='excluded';
         td.tabIndex=0;
         td.title=describe(m,i,j);
         td.setAttribute('aria-label',td.title);
@@ -60,7 +71,7 @@ const experimentTests=(()=>{
     info.className='testDetail';info.hidden=true;info.setAttribute('role','status');
     function inspect(cell){
       if(!cell||cell.tabIndex!==0)return;
-      const i=cell.parentNode.sectionRowIndex,j=cell.cellIndex-1;
+      const i=report.visible[cell.parentNode.sectionRowIndex],j=report.visible[cell.cellIndex-1];
       const was=body.querySelector('.inspected');
       was?.classList.remove('inspected');
       info.hidden=was===cell;
@@ -85,27 +96,97 @@ const experimentTests=(()=>{
     if(!report)return;
     const panel=$('testMatrices'),legend=el('div'),outline=el('b');
     legend.className='corr-legend testLegend';
-    legend.append('左側實驗相較上方實驗',el('span','較差'),el('i'),'相近',el('i'),'較佳',outline,'達顯著');
+    legend.append('左側實驗相較上方實驗',el('span','較差'),el('i'),'相近',el('i'),'較佳',outline,'達顯著 · 灰格不判定');
     panel.replaceChildren(legend,...report.metrics.map(matrix));
   }
   function clear(note){
     report=null;
+    $('testControls').hidden=true;
     $('testCsv').disabled=$('testTxt').disabled=true;
     $('testSummary').textContent=note;
     $('testMatrices').replaceChildren();
     $('testProgress').hidden=true;
   }
+  function configure(shown){
+    const group=$('group').value,saved=state.datasets[prevDataset];
+    const plan=saved.testPlan??={mode:'baseline',scopes:[]};
+    const candidates=state.index.experiments.filter(e=>!group||e.groups.includes(group))
+      .sort((a,b)=>titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true}));
+    const byId=new Map(candidates.map(e=>[e.id,e]));
+    const title=e=>names[e.id]||titleOf(e);
+    const option=e=>title(e)+' · '+e.mode+' · '+e.id.slice(0,5);
+    let scope=plan.scopes.find(s=>s.group===group);
+    const initial=!scope;
+    if(initial){
+      scope={group,ids:(group?candidates:shown).map(e=>e.id),baseline:''};
+      plan.scopes.push(scope);
+    }
+    const family=scope.ids.map(id=>byId.get(id)).filter(Boolean);
+    const included=new Set(family.map(e=>e.id));
+    const missing=scope.ids.length-family.length;
+    const isControl=e=>{
+      const interval=group.endsWith('_MSS')?e.mss:group.includes('_LW_ES')?e.es:e.ps??e.bp;
+      return interval?.length===2&&interval.every(n=>n===0);
+    };
+    if(!scope.baseline&&!missing)scope.baseline=(family.find(isControl)??family[0])?.id||'';
+    const base=byId.get(scope.baseline),useBase=plan.mode==='baseline';
+    const control=$('testBaseline'),mode=$('testMode');
+    mode.value=plan.mode;
+    mode.onchange=()=>{plan.mode=mode.value;redraw()};
+    $('testBaseLabel').hidden=!useBase;
+    control.replaceChildren(...family.map(e=>new Option(option(e),e.id)));
+    control.value=scope.baseline;
+    control.disabled=!family.length;
+    control.onchange=()=>{scope.baseline=control.value;redraw()};
+    $('showTestBase').hidden=!useBase||!base||state.picks.has(base.id);
+    $('showTestBase').onclick=()=>{pick(base,true);list();redraw()};
+    $('testScopeCount').textContent=family.length+' 個實驗 · 矩陣顯示 '+shown.length+' 個';
+    $('testUseGroup').disabled=!group;
+    function replace(ids){
+      scope.ids=ids;
+      if(!ids.includes(scope.baseline))scope.baseline='';
+      redraw();
+    }
+    $('testUseGroup').onclick=()=>replace(candidates.map(e=>e.id));
+    $('testUseShown').onclick=()=>replace(shown.map(e=>e.id));
+    const choices=$('testScopeList'),focused=document.activeElement;
+    const restore=choices.contains(focused)?focused.value:null;
+    choices.replaceChildren(...candidates.map(e=>{
+      const row=el('label'),box=el('input');
+      row.className='inline';row.title=details(e);
+      box.type='checkbox';box.value=e.id;box.checked=included.has(e.id);
+      box.onchange=()=>replace(box.checked?[...scope.ids,e.id]:scope.ids.filter(id=>id!==e.id));
+      row.append(box,option(e));return row;
+    }));
+    if(restore)Array.from(choices.querySelectorAll('input')).find(b=>b.value===restore)?.focus({preventScroll:true});
+    $('testHint').textContent='左側只切換矩陣顯示。'+(useBase?'僅判定與 Baseline 的比較。':'判定範圍內的所有配對。')+
+      (plan.mode==='none'?'使用原始 p 值，未控制多重比較。':'HV、IGD 各自校正。')+
+      (!$('showTestBase').hidden?'目前已隱藏 Baseline。':'');
+    $('testControls').hidden=false;
+    if(initial)savePlot();
+    return {group,mode:plan.mode,method:mode.selectedOptions[0].textContent,missing,included,
+      baseline:useBase?family.indexOf(base):-1,experiments:[...family,...shown.filter(e=>!included.has(e.id))]};
+  }
   async function render(selected,revision){
     clear('請從左側選擇至少兩個實驗。');
+    const {group,mode,method,missing:unavailable,included,baseline,experiments}=configure(selected);
+    if(unavailable){
+      $('testSummary').textContent='原校正範圍有 '+unavailable+' 個實驗已不在清單，請重新套用整組或左側勾選。';
+      return;
+    }
+    if(included.size<2){
+      $('testSummary').textContent='請展開「統計校正範圍」納入至少兩個實驗，或按「改用左側勾選」。';
+      return;
+    }
     if(selected.length<2)return;
     const dataset=prevDataset,items=[],p=$('testProgress');
     const current=()=>state.revision===revision&&activePage==='tests';
-    const titles=selected.map(e=>names[e.id]||titleOf(e));
-    p.max=selected.length;p.value=0;p.hidden=false;
+    const titles=experiments.map(e=>names[e.id]||titleOf(e));
+    p.max=experiments.length;p.value=0;p.hidden=false;
     $('testSummary').textContent='正在讀取各實驗的最終 HV 和 IGD…';
     try{
-      for(let i=0;i<selected.length;i+=6){
-        await Promise.all(selected.slice(i,i+6).map(async(e,k)=>{
+      for(let i=0;i<experiments.length;i+=6){
+        await Promise.all(experiments.slice(i,i+6).map(async(e,k)=>{
           const records=await readJSON('plots/'+dataset+'/'+e.id+'.bin');
           if(!current())return;
           const title=titles[i+k],duplicate=titles.indexOf(title)!==titles.lastIndexOf(title);
@@ -114,21 +195,22 @@ const experimentTests=(()=>{
           const runs=records.filter(r=>seeds.has(r.seed)).map(r=>({
             seed:r.seed,HV:r.curve?.[1].at(-1),IGD:r.curve?.[2].at(-1)
           }));
-          items[i+k]={name,e,runs};
+          items[i+k]={name,e,runs,included:included.has(e.id)};
           p.value++;
         }));
         if(!current())return;
       }
-      const metrics=['HV','IGD'].map(metric=>studentTest.matrix(items,metric));
-      const n=items.reduce((sum,e)=>sum+e.runs.length,0);
+      const visible=selected.map(e=>experiments.indexOf(e));
+      const metrics=['HV','IGD'].map(metric=>studentTest.matrix(items,metric,{mode,baseline}));
+      const n=items.reduce((sum,e)=>sum+(e.included?e.runs.length:0),0);
       const missing=metrics.filter(m=>m.samples.some((s,i)=>s.n!==items[i].runs.length));
       const notice=missing.length?' · '+missing.map(m=>m.metric).join('、')+' 缺少部分最終分數，請核對有效 run 數。':'';
-      $('testSummary').textContent=dataset+' · '+items.length+' 個實驗 · '+n+' runs · 雙尾 Student t 檢定（獨立樣本、等變異） · α = 0.05 ÷ 實驗數'+notice;
-      report={items,metrics,dataset,group:$('group').value};
+      $('testSummary').textContent=dataset+' · 顯示 '+visible.length+' 個實驗 · 檢定範圍 '+included.size+' 個實驗、'+n+' runs · '+method+' · 雙尾 Student t 檢定（獨立樣本、等變異）'+notice;
+      report={items,visible,metrics,dataset,group,mode,method,baseline};
       paint();
       $('testCsv').disabled=$('testTxt').disabled=false;
     }catch(error){
-      if(current())clear('無法完成檢定，請按「重新計算」重試。'+error.message);
+      if(current())$('testSummary').textContent='無法完成檢定，請按「重新計算」重試。'+error.message;
     }finally{if(current())p.hidden=true}
   }
   $('testValue').onchange=paint;
@@ -146,23 +228,27 @@ const experimentTests=(()=>{
     return '"'+(/^\s*[=+\-@]/.test(text)?"'":'')+text.replaceAll('"','""')+'"';
   }
   $('testCsv').onclick=()=>{
+    const {mode,items,baseline,visible}=report,shown=new Set(visible);
     const rows=[['dataset','group','metric','row','column','row_id','column_id','row_n','column_n',
       'row_seeds','column_seeds','row_mean','column_mean','row_std','column_std','df','p','alpha',
-      'reject_H0','cohen_d','effect','row_performance','degenerate']];
+      'reject_H0','cohen_d','effect','row_performance','degenerate','mode','baseline_id','family_size',
+      'row_in_scope','column_in_scope','row_shown','column_shown','tested','adjusted_p']];
     for(const m of report.metrics)for(const [i,a] of report.items.entries())for(let j=0;j<i;j++){
       const b=report.items[j],x=m.samples[i],y=m.samples[j],c=m.rows[i][j];
       rows.push([report.dataset,report.group,m.metric,a.name,b.name,a.e.id,b.e.id,x.n,y.n,
         x.seeds.join(' '),y.seeds.join(' '),x.mean,y.mean,x.std,y.std,c?.df,c?.p,m.alpha,
-        c?.reject,c?.d,c?.effect,c?relation(c.direction):'N/A',c?.degenerate]);
+        c?.reject,c?.d,c?.effect,c?relation(c.direction):'N/A',c?.degenerate,mode,items[baseline]?.e.id,
+        m.compared,a.included,b.included,shown.has(i),shown.has(j),c?.reject!=null,c?.adjusted]);
     }
     const csv=rows.map(row=>row.map(csvField).join(',')).join('\r\n');
     download(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}),'results.csv');
   };
   $('testTxt').onclick=()=>{
-    const {items,dataset,metrics}=report;
-    const lines=['Dataset: '+dataset,'Student t-test | two-sided | independent samples | equal variance'];
-    items.forEach(({name},i)=>{
-      lines.push(name);
+    const {items,dataset,metrics,mode,baseline,visible}=report;
+    const lines=['Dataset: '+dataset,'Student t-test | two-sided | independent samples | equal variance',
+      'Mode: '+mode,'Baseline: '+(items[baseline]?.e.id??'N/A')];
+    items.forEach(({name,included,e},i)=>{
+      lines.push(name+' ['+e.id+'] | '+(included?'in scope':'out of scope')+' | '+(visible.includes(i)?'shown':'hidden'));
       for(const m of metrics){
         const s=m.samples[i];
         lines.push(m.metric+': '+(s.n?s.mean.toFixed(4)+' ('+s.std.toFixed(4)+') | n='+s.n+' | seeds='+s.seeds.join(','):'N/A'));
@@ -170,42 +256,43 @@ const experimentTests=(()=>{
       lines.push('-'.repeat(80));
     });
     for(const m of metrics){
-      lines.push('','Alpha: '+(m.alpha??'N/A'),'Metric: '+m.metric);
+      lines.push('','Alpha: '+m.alpha,'Metric: '+m.metric+' | significant: '+m.significant+'/'+m.compared);
       for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
         const c=m.rows[j][i],prefix='['+m.metric+'] '+items[j].name;
         if(!c){lines.push(prefix+' vs '+items[i].name+' | N/A');continue}
         const rel=['worse than','similar to','better than'][c.direction+1];
-        lines.push(prefix+' '+rel+' '+items[i].name+' | p='+formatP(c.p)+' | effect='+c.effect+
-          ' (d='+c.d.toFixed(3)+') | '+(c.reject?'Reject H0':'Fail to reject H0')+(c.degenerate?' | degenerate':''));
+        lines.push(prefix+' '+rel+' '+items[i].name+' | p='+c.p+' | adjusted_p='+(c.adjusted??'N/A')+' | effect='+c.effect+
+          ' (d='+c.d.toFixed(3)+') | '+(c.reject===null?'Not tested':c.reject?'Reject H0':'Fail to reject H0')+(c.degenerate?' | degenerate':''));
       }
     }
     download(new Blob([lines.join('\n')+'\n'],{type:'text/plain;charset=utf-8'}),'report.txt');
   };
   function saveMatrix(m){
-    const source=report,{items,dataset,group}=source;
+    const source=report,{items,dataset,group,visible,method,baseline}=source;
     const canvas=el('canvas'),ctx=canvas.getContext('2d');
     ctx.font='14px sans-serif';
-    const first=Math.ceil(Math.max(160,...items.map(i=>ctx.measureText(i.name).width+24)));
-    const w=Math.max(184,first),h=32,top=112,width=first+w*items.length+32,height=top+h*items.length+20;
+    const first=Math.ceil(Math.max(160,...visible.map(i=>ctx.measureText(items[i].name).width+24)));
+    const w=Math.max(184,first),h=32,top=136,width=first+w*visible.length+32,height=top+h*visible.length+20;
     const scale=Math.min(2,16384/width,16384/height,Math.sqrt(25000000/(width*height)));
     canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);
     ctx.scale(scale,scale);ctx.fillStyle='white';ctx.fillRect(0,0,width,height);
     ctx.fillStyle='#17342f';ctx.textBaseline='middle';ctx.font='bold 18px sans-serif';
     ctx.fillText([dataset,group,heading(m.metric),label()].filter(Boolean).join(' · '),16,20,width-32);
     ctx.font='13px sans-serif';
-    ctx.fillText('雙尾 Student t 檢定 · α = '+(m.alpha===null?'N/A':Number(m.alpha.toPrecision(6)))+
-      ' · 左側相較上方　綠色較佳、紅色較差、粗框達顯著',16,45,width-32);
+    ctx.fillText(method+(baseline>=0?'（'+items[baseline].name+'）':'')+' · '+familyText(m),16,44,width-32);
+    ctx.fillText('雙尾 Student t 檢定 · 左側相較上方　綠色較佳、紅色較差、粗框達顯著、灰格不判定',16,65,width-32);
     const x=i=>16+first+i*w;
-    ctx.fillStyle='#f4f9f7';ctx.fillRect(16,60,width-32,top-60);ctx.fillRect(16,top,first,h*items.length);
-    for(const [i,item] of items.entries()){
-      const y=top+i*h,s=m.samples[i];
+    ctx.fillStyle='#f4f9f7';ctx.fillRect(16,84,width-32,top-84);ctx.fillRect(16,top,first,h*visible.length);
+    for(const [row,i] of visible.entries()){
+      const y=top+row*h,s=m.samples[i],item=items[i];
       ctx.fillStyle='#17342f';ctx.textAlign='left';ctx.fillText(item.name,23,y+h/2,first-14);
-      ctx.textAlign='center';ctx.fillText(item.name,x(i)+w/2,74,w-10);
-      ctx.fillText(summary(s)+' · n='+s.n,x(i)+w/2,94,w-10);
-      for(const [j,c] of m.rows[i].entries()){
-        ctx.fillStyle=i===j?'#fff':color(c);ctx.fillRect(x(j),y,w,h);
-        if(c?.reject){ctx.lineWidth=2;ctx.strokeStyle='#16453d';ctx.strokeRect(x(j)+1,y+1,w-2,h-2)}
-        ctx.fillStyle='#142a27';ctx.fillText(i===j?'—':value(c),x(j)+w/2,y+h/2,w-8);
+      ctx.textAlign='center';ctx.fillText(item.name,x(row)+w/2,98,w-10);
+      ctx.fillText(summary(s)+' · n='+s.n,x(row)+w/2,118,w-10);
+      for(const [col,j] of visible.entries()){
+        const c=m.rows[i][j];
+        ctx.fillStyle=i===j?'#fff':color(c);ctx.fillRect(x(col),y,w,h);
+        if(c?.reject){ctx.lineWidth=2;ctx.strokeStyle='#16453d';ctx.strokeRect(x(col)+1,y+1,w-2,h-2)}
+        ctx.fillStyle='#142a27';ctx.fillText(i===j?'—':value(c),x(col)+w/2,y+h/2,w-8);
       }
     }
     const suffix=m.metric+'_'+field()+'.png';

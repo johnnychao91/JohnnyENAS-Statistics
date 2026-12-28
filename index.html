@@ -4,7 +4,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>JohnnyENAS 實驗統計</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="./style.css?v=refSources1"><link rel="stylesheet" href="./correlation.css">
+<link rel="stylesheet" href="./style.css?v=testScope1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
 <link rel="stylesheet" href="./simulation.css?v=es1">
 <link rel="stylesheet" href="./evolution.css?v=1">
@@ -13,12 +13,12 @@
 <script src="./katex.min.js?v=0.19.4" defer></script>
 <script src="./app.js?v=papers1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=evolution2" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=evolution2" defer></script><script src="./figure.js?v=overlay1" defer></script><script src="./evaluations.js?v=history1" defer></script><script src="./graphs.js?v=evolution2" defer></script>
-<script src="./ttest.js?v=tests1" defer></script><script src="./tests.js?v=tests1" defer></script>
+<script src="./plots.js?v=testScope1" defer></script><script src="./figure.js?v=overlay1" defer></script><script src="./evaluations.js?v=history1" defer></script><script src="./graphs.js?v=evolution2" defer></script>
+<script src="./ttest.js?v=testScope1" defer></script><script src="./tests.js?v=testScope1" defer></script>
 <script src="./simulation.js?v=es1" defer></script><script src="./simulation-view.js?v=es1" defer></script>
 <script src="./evolution.js?v=1" defer></script><script src="./evolution-view.js?v=1" defer></script>
 <script src="./paper-io.js?v=2" defer></script><script src="./paper-charts.js?v=1" defer></script><script src="./paper-reader.js?v=1" defer></script><script src="./papers.js?v=2" defer></script>
-<script src="./settings.js?v=papers1" defer></script>
+<script src="./settings.js?v=testScope1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -312,16 +312,40 @@
     <div class="section-head">
       <h1>統計檢定</h1>
       <div class="row">
-        <label class="inline">矩陣數值<select id="testValue"><option value="p">p 值</option><option value="d">Cohen’s d</option></select></label>
+        <label class="inline">矩陣數值<select id="testValue"><option value="adjusted">判定用 p 值</option><option value="p">原始 p 值</option><option value="d">Cohen’s d</option></select></label>
         <button id="testCsv" disabled>匯出數值 CSV</button><button id="testTxt" disabled>下載檢定報告</button>
       </div>
+    </div>
+    <div id="testControls" hidden>
+      <div class="row">
+        <label class="inline">檢定模式<select id="testMode">
+          <option value="baseline">指定 Baseline＋Holm</option>
+          <option value="none">未校正（探索分析）</option>
+          <option value="bonferroni">Bonferroni</option>
+          <option value="holm">Holm</option>
+        </select></label>
+        <label class="inline" id="testBaseLabel">Baseline<select id="testBaseline"></select></label>
+        <button id="showTestBase" hidden>顯示 Baseline</button>
+      </div>
+      <details id="testScope">
+        <summary>統計校正範圍 <strong id="testScopeCount"></strong></summary>
+        <div class="row">
+          <button id="testUseGroup">納入整個研究群組</button>
+          <button id="testUseShown">改用左側勾選</button>
+          <small>範圍依資料集與群組分別保存。隱藏實驗仍納入計算，修改 seed 會重新檢定。</small>
+        </div>
+        <div id="testScopeList"></div>
+      </details>
+      <div id="testHint"></div>
     </div>
     <div id="testSummary" role="status"></div>
     <progress id="testProgress" hidden></progress>
     <details id="testMethod">
       <summary>檢定方式與判讀</summary>
       <p>每個 run 取驗證 Archive 最後一次的 HV 和 IGD。兩個實驗各自使用左側勾選的 seed，同名 seed 也視為獨立樣本。缺少最終分數的 run 會排除。</p>
-      <p>沿用原報告的雙尾 Student t 檢定，假設兩組變異數相等。每項指標的 α 為 0.05 除以有分數的實驗數。表格顯示原始 p 值，以未四捨五入的數值判定 p ≤ α。</p>
+      <p>雙尾 Student t 檢定假設兩組變異數相等。HV、IGD 分別校正，每對有效實驗只計一次。未校正用原始 p 值，其餘模式用校正後 p 值，以未四捨五入的數值 ≤ 0.05 判定顯著。</p>
+      <p>指定 Baseline＋Holm 只比較各實驗與對照組。其他模式比較範圍內所有配對。Bonferroni 將 p 乘以比較數，Holm 將 p 由小到大排序，依序乘以剩餘比較數並取截至該項的最大值，結果最高為 1。</p>
+      <p>左側勾選控制矩陣顯示。灰格不參與顯著判定，可切換至原始 p 值或 Cohen’s d 查看。CSV 與報告另含隱藏的校正比較，PNG 保留目前畫面。</p>
       <p>欄名下方是平均值 ± 母體標準差。Cohen’s d 沿用原報告，以平均差的絕對值除以兩組母體變異數平均的平方根。d 達 0.2、0.5、0.8 分別代表小、中、大效果。</p>
       <p>底色表示左側實驗相較上方實驗的平均表現和效果大小，粗框表示達顯著。點選任一格可核對數值及 seed。</p>
     </details>

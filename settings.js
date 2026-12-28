@@ -49,6 +49,9 @@ const settingsTransfer=(()=>{
   const series=k=>id(k)||/^(ref|ideal)\/[\w.,\[\]\/-]+$/.test(k);
   function plot(p){
     return object(p)&&list(p.picks,id)&&record(p.seeds,id,v=>list(v,Number.isSafeInteger))&&
+      (!('testPlan' in p)||(object(p.testPlan)&&validOption('testMode',p.testPlan.mode)&&
+        list(p.testPlan.scopes,s=>object(s)&&text(s.group)&&list(s.ids,id)&&
+          new Set(s.ids).size===s.ids.length&&(s.baseline===''||s.ids.includes(s.baseline)))))&&
       ['algorithm','mode','group','keyword'].every(k=>text(p[k]))&&bool(p.filter)&&
       (!('evolution' in p)||evolutionView.valid(p.evolution))&&
       ['search','validation','convergence'].every(k=>!(k in p)||runChoices.valid(p[k]))&&
@@ -89,7 +92,7 @@ const settingsTransfer=(()=>{
     const {view,preferences,panels,chart}=doc;
     // Older exports only contained archive curves. Preserve their original view.
     if(object(view)&&!Object.hasOwn(view,'mssMode'))view.mssMode='archive';
-    if(object(view)&&!Object.hasOwn(view,'testValue'))view.testValue='p';
+    if(object(view)&&!Object.hasOwn(view,'testValue'))view.testValue='adjusted';
     if(object(view)&&!Object.hasOwn(view,'allArchitectures'))view.allArchitectures=false;
     if(!object(view)||!['#validation','#search','#convergence','#tests','#evolution','#correlation','#simulation','#papers'].includes(view.page)||
        !Number.isInteger(view.val)||!valKeys[view.val]||!bool(view.closed)||!bool(view.styles)||

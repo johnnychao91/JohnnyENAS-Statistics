@@ -70,8 +70,10 @@ function list(){
         const item=el('label'),c=el('input');c.type='checkbox';c.checked=box.checked&&runSet(e).has(i);
         c.onchange=()=>{
           if(!box.checked)runSet(e).clear();
-          if(c.checked)runSet(e).add(i);else runSet(e).delete(i);
-          box.checked=runSet(e).size>0;pick(e,box.checked);count();
+          // Hiding the last checked run must not change a hidden test sample.
+          const hide=activePage==='tests'&&!c.checked&&runSet(e).size===1;
+          if(c.checked)runSet(e).add(i);else if(!hide)runSet(e).delete(i);
+          box.checked=!hide&&runSet(e).size>0;pick(e,box.checked);count();
           if(!runChoices.modes.has($('run').value))$('run').value='all';
           redraw();
         };
@@ -80,7 +82,8 @@ function list(){
     }
     info.ontoggle=()=>{if(info.open)seeds()};
     box.onchange=()=>{
-      delete state.runs[e.id];pick(e,box.checked);count();
+      if(activePage!=='tests')delete state.runs[e.id];
+      pick(e,box.checked);count();
       if(state.filter)list();else if(info.open)seeds();
       redraw();
     };
