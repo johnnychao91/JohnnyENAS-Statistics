@@ -8,7 +8,7 @@
 
 [演化功能模擬](https://johnnychao91.github.io/JohnnyENAS-Statistics/#simulation) 在 5,000 個合成架構上展示 PS 父代挑選和 ES 環境選擇。可分別設定兩者的啟用區間，拖曳進度查看親子配對、留存結果與截斷層。切換驗證與搜尋 Front 可從不同座標觀察同一批架構。模擬與真實實驗資料分開。
 
-[統計檢定](https://johnnychao91.github.io/JohnnyENAS-Statistics/#tests) 針對最終 HV、IGD 分別做雙尾等變異獨立樣本 t 檢定。預設「指定 Baseline＋Holm」，也可選未校正、Bonferroni 或 Holm。左側勾選控制矩陣顯示，展開「統計校正範圍」可另外指定納入的實驗。隱藏實驗會保留在原範圍內。點選儲存格可核對 seed、原始及校正後 p 值和效果大小。
+[統計檢定](https://johnnychao91.github.io/JohnnyENAS-Statistics/#tests) 針對最終 HV、IGD 分別做雙尾等變異獨立樣本 t 檢定。預設「指定 Baseline＋Holm」，也可選未校正、Bonferroni、Holm 或舊版。舊版將原始 p 值與 0.05 ÷ 有效實驗數比較。左側勾選控制矩陣顯示，隱藏實驗會保留在校正範圍內。重現舊報告時，勾選當時的實驗和 seed，再到「統計校正範圍」按「改用左側勾選」。
 
 前三個圖表頁面預設使用 Matplotlib。首次開啟時，瀏覽器會從 jsDelivr 載入 Pyodide 0.29.3 與繪圖套件。可拖曳平移、滾輪縮放或雙擊還原視野。若套件無法載入，頁面會切換到 Plotly，也可以自行選擇繪圖引擎。
 

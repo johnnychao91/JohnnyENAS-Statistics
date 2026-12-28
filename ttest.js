@@ -67,25 +67,29 @@ const studentTest=(()=>{
       const runs=item.runs.filter(r=>Number.isFinite(r[metric]));
       return {...sample(runs.map(r=>r[metric])),seeds:runs.map(r=>r.seed)};
     });
+    // The original report changes the cutoff, leaving the displayed p values raw.
+    const count=samples.filter((s,i)=>s.n&&items[i].included!==false).length;
+    const alpha=mode==='legacy' ? (count>=2 ? .05/count : null) : .05;
     const pairs=[];
     const rows=samples.map(()=>Array(items.length).fill(null));
     let degenerate=0;
     for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
       // As in the text report, the later experiment (row j) is evaluated against column i.
-      const pair=compare(samples[i],samples[j],metric,.05);
+      const pair=compare(samples[i],samples[j],metric,alpha);
       if(!pair)continue;
+      pair.adjusted=null;
       rows[j][i]=pair;
       if(items[i].included!==false&&items[j].included!==false&&
           (mode!=='baseline'||i===baseline||j===baseline))pairs.push(pair);
-      else {pair.reject=null;pair.adjusted=null}
+      else pair.reject=null;
       if(pair.degenerate)degenerate++;
     }
-    adjust(pairs,mode);
+    if(mode!=='legacy')adjust(pairs,mode);
     for(let i=0;i<items.length;i++)for(let j=0;j<i;j++){
       const pair=rows[i][j];
       if(pair)rows[j][i]={...pair,direction:-pair.direction};
     }
-    return {metric,samples,rows,alpha:.05,compared:pairs.length,
+    return {metric,samples,rows,alpha,count,compared:pairs.length,
       significant:pairs.filter(p=>p.reject).length,degenerate};
   }
   return {sample,compare,matrix,adjust};

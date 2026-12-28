@@ -5,13 +5,15 @@ const experimentTests=(()=>{
   const heading=metric=>metric+(metric==='HV'?'（越大越好）':'（越小越好）');
   const relation=d=>d>0?'較佳':d<0?'較差':'相近';
   const field=()=>$('testValue').value;
-  const label=()=>field()==='d'?'Cohen’s d':field()==='p'||report.mode==='none'?'原始 p 值':'校正後 p 值';
+  const label=()=>field()==='d'?'Cohen’s d':field()==='p'||['none','legacy'].includes(report.mode)?'原始 p 值':'校正後 p 值';
   const formatP=p=>String(Number(p.toPrecision(4)));
   const summary=s=>s.n?s.mean.toFixed(6)+' ± '+s.std.toFixed(6):'無有效分數';
-  const value=c=>!c?'N/A':field()==='adjusted'&&c.adjusted===null?'—':
-    (field()==='d'?c.d.toFixed(3):formatP(field()==='p'?c.p:c.adjusted))+(c.degenerate?' †':'');
+  const value=c=>!c?'N/A':field()==='adjusted'&&c.reject===null?'—':
+    (field()==='d'?c.d.toFixed(3):formatP(field()==='p'?c.p:(c.adjusted??c.p)))+(c.degenerate?' †':'');
   const decision=c=>c.reject===null?'未納入檢定':c.reject?'達顯著，拒絕 H₀':'未達顯著，未拒絕 H₀';
-  const familyText=m=>'α = 0.05 · 校正範圍內 '+m.significant+' / '+m.compared+' 組達顯著';
+  const familyText=m=>m.compared?'α = '+Number(m.alpha.toPrecision(6))+
+    (report.mode==='legacy'?'（0.05 ÷ '+m.count+'）':'')+
+    ' · 校正範圍內 '+m.significant+' / '+m.compared+' 組達顯著':'範圍內無有效比較';
   function color(c){
     if(!c||c.reject===null)return '#f4f6f5';
     const end=c.direction<0?[248,104,107]:[99,190,123];
@@ -32,7 +34,7 @@ const experimentTests=(()=>{
     head.className='section-head';key.className='corr-legend';
     const headingText=heading(m.metric)+' · '+label();
     head.append(el('h2',headingText));
-    const stats=el('span',m.compared?familyText(m):'範圍內無有效比較');
+    const stats=el('span',familyText(m));
     const png=el('button','下載 PNG');
     png.onclick=()=>saveMatrix(m);
     key.append(stats,png);head.append(key);
@@ -160,7 +162,8 @@ const experimentTests=(()=>{
     }));
     if(restore)Array.from(choices.querySelectorAll('input')).find(b=>b.value===restore)?.focus({preventScroll:true});
     $('testHint').textContent='左側只切換矩陣顯示。'+(useBase?'僅判定與 Baseline 的比較。':'判定範圍內的所有配對。')+
-      (plan.mode==='none'?'使用原始 p 值，未控制多重比較。':'HV、IGD 各自校正。')+
+      (plan.mode==='none'?'使用原始 p 值，未控制多重比較。':
+        plan.mode==='legacy'?'舊版以原始 p 值判定，HV、IGD 各自按有效實驗數設定門檻。':'HV、IGD 各自校正。')+
       (!$('showTestBase').hidden?'目前已隱藏 Baseline。':'');
     $('testControls').hidden=false;
     if(initial)savePlot();
@@ -232,13 +235,13 @@ const experimentTests=(()=>{
     const rows=[['dataset','group','metric','row','column','row_id','column_id','row_n','column_n',
       'row_seeds','column_seeds','row_mean','column_mean','row_std','column_std','df','p','alpha',
       'reject_H0','cohen_d','effect','row_performance','degenerate','mode','baseline_id','family_size',
-      'row_in_scope','column_in_scope','row_shown','column_shown','tested','adjusted_p']];
+      'row_in_scope','column_in_scope','row_shown','column_shown','tested','adjusted_p','valid_experiments']];
     for(const m of report.metrics)for(const [i,a] of report.items.entries())for(let j=0;j<i;j++){
       const b=report.items[j],x=m.samples[i],y=m.samples[j],c=m.rows[i][j];
       rows.push([report.dataset,report.group,m.metric,a.name,b.name,a.e.id,b.e.id,x.n,y.n,
         x.seeds.join(' '),y.seeds.join(' '),x.mean,y.mean,x.std,y.std,c?.df,c?.p,m.alpha,
         c?.reject,c?.d,c?.effect,c?relation(c.direction):'N/A',c?.degenerate,mode,items[baseline]?.e.id,
-        m.compared,a.included,b.included,shown.has(i),shown.has(j),c?.reject!=null,c?.adjusted]);
+        m.compared,a.included,b.included,shown.has(i),shown.has(j),c?.reject!=null,c?.adjusted,m.count]);
     }
     const csv=rows.map(row=>row.map(csvField).join(',')).join('\r\n');
     download(new Blob(['\ufeff',csv],{type:'text/csv;charset=utf-8'}),'results.csv');
@@ -256,7 +259,8 @@ const experimentTests=(()=>{
       lines.push('-'.repeat(80));
     });
     for(const m of metrics){
-      lines.push('','Alpha: '+m.alpha,'Metric: '+m.metric+' | significant: '+m.significant+'/'+m.compared);
+      lines.push('','Alpha: '+(m.alpha??'N/A')+(mode==='legacy'?' | raw p, 0.05 / valid experiments (n='+m.count+')':''),
+        'Metric: '+m.metric+' | significant: '+m.significant+'/'+m.compared);
       for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
         const c=m.rows[j][i],prefix='['+m.metric+'] '+items[j].name;
         if(!c){lines.push(prefix+' vs '+items[i].name+' | N/A');continue}
@@ -295,7 +299,7 @@ const experimentTests=(()=>{
         ctx.fillStyle='#142a27';ctx.fillText(i===j?'—':value(c),x(col)+w/2,y+h/2,w-8);
       }
     }
-    const suffix=m.metric+'_'+field()+'.png';
+    const suffix=m.metric+'_'+(source.mode==='legacy'?'legacy_'+(field()==='d'?'d':'p'):field())+'.png';
     canvas.toBlob(blob=>download(blob,suffix,source));
   }
   return {clear,render};
