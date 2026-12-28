@@ -91,12 +91,15 @@ function route() {
   document.title=current.textContent+' · JohnnyENAS 實驗統計';
   $('correlation').hidden=activePage!=='correlation';
   $('simulation').hidden=activePage!=='simulation';
-  $('charts').hidden=activePage==='correlation'||activePage==='simulation';
+  $('papers').hidden=activePage!=='papers';
+  $('charts').hidden=['correlation','simulation','papers'].includes(activePage);
+  if(previous==='papers')paperLibrary.leave();
   if(previous==='simulation')simulationView.pause();
   if(previous==='evolution')evolutionView.pause();
   if($('charts').hidden){
     ++state.revision;
     if(activePage==='simulation')simulationView.show();
+    else if(activePage==='papers')paperLibrary.show();
     else showCorrelation();
     settingsTransfer.restorePanels();
   }else startPlot(previous).catch(e=>message(e.message));

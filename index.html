@@ -8,13 +8,15 @@
 <script src="./vault.js" defer></script><script src="./correlation.js?v=prefs1" defer></script>
 <link rel="stylesheet" href="./simulation.css?v=es1">
 <link rel="stylesheet" href="./evolution.css?v=1">
-<script src="./app.js?v=evolution2" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=evolution2" defer></script>
+<link rel="stylesheet" href="./papers.css?v=1">
+<script src="./app.js?v=papers1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=evolution2" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
 <script src="./plots.js?v=evolution2" defer></script><script src="./figure.js?v=overlay1" defer></script><script src="./evaluations.js?v=history1" defer></script><script src="./graphs.js?v=evolution2" defer></script>
 <script src="./ttest.js?v=tests1" defer></script><script src="./tests.js?v=tests1" defer></script>
 <script src="./simulation.js?v=es1" defer></script><script src="./simulation-view.js?v=es1" defer></script>
 <script src="./evolution.js?v=1" defer></script><script src="./evolution-view.js?v=1" defer></script>
-<script src="./settings.js?v=evolution2" defer></script>
+<script src="./paper-io.js?v=1" defer></script><script src="./paper-charts.js?v=1" defer></script><script src="./papers.js?v=1" defer></script>
+<script src="./settings.js?v=papers1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -33,8 +35,9 @@
 <div id="site" hidden>
 <header><strong>JohnnyENAS <span>實驗統計</span></strong><nav aria-label="工作區">
 <a href="#validation">驗證 Front</a><a href="#search">搜尋 Front</a><a href="#convergence">HV／IGD 收斂曲線</a><a href="#tests">統計檢定</a><a href="#evolution">演化過程</a><a href="#correlation">指標相關係數</a>
-<a href="#simulation">演化功能模擬</a>
+<a href="#simulation">演化功能模擬</a><a href="#papers">論文庫</a>
 </nav><div class="row"><button id="copySettings" aria-haspopup="dialog">複製設定</button><button id="lock">鎖定</button></div></header>
+<main id="papers" hidden aria-label="ENAS 論文庫"></main>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
   <div class="section-head"><h2 id="settingsTitle">複製設定</h2><button id="closeSettings" aria-label="關閉">×</button></div>
   <p id="settingsHelp">按 <kbd>Ctrl+C</kbd> 複製全部設定，或在文字框中按 <kbd>Ctrl+A</kbd>、<kbd>Ctrl+V</kbd> 貼上另一份設定。</p>
