@@ -23,6 +23,30 @@
 .pb-topics button:hover{background:var(--light)}
 .pb-topics button[aria-pressed=true]{background:#dff2eb;border-color:#9bcfbe}
 .pb-topics button[aria-pressed=true] span{font-weight:600}
+.pb-categories{margin-top:9px;border-top:1px solid var(--edge);padding-top:9px}
+.pb-collections button{font-weight:600;color:#145b50}
+#papers .pb-research{padding:14px 16px;margin-bottom:12px;line-height:1.7;font-size:14px}
+#papers .pb-research p{font-size:13px;margin:6px 0 0}
+.pb-research :is(ol,ul){padding-inline-start:22px}
+.pb-research li+li{margin-top:6px}
+.pb-research details{margin:6px 0}
+.pb-research summary{font-weight:600;cursor:pointer;color:#126655}
+.pb-research .pb-scroll{margin:9px 0}
+.pb-research td,.pb-research th{white-space:nowrap}
+.pb-research td button{padding:4px 7px;text-align:left}
+.pb-facets{margin-bottom:10px}
+.pb-facets label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pb-facets select{width:auto}
+.pb-facets span{color:var(--muted);font-size:13px}
+#papers .pb-tags .pb-score{background:#d9efe7;color:#075547;font-weight:600;font-size:13px;display:inline-flex;gap:7px;align-items:center;font-variant-numeric:tabular-nums}
+#papers .pb-score small{font-weight:400;color:#316959}
+.pb-tags a{padding:2px 4px;font-size:13px}
+#papers .pb-note,#papers .pb-method{padding:10px 12px;border:1px solid var(--edge);border-radius:7px;background:white;margin:10px 0}
+.pb-note b,.pb-method summary{color:#07675c;font-size:14px}
+.pb-note dl,.pb-method dl{margin:8px 0;font-size:14px}
+.pb-detail dd,.pb-line>*{min-width:0}
+.pb-list article,.pb-list .pb-method{scroll-margin-top:76px}
+.pb-list .pb-method:focus-within{border-color:#278576;background:#edf9f5}
 .pb-topics details{border-top:1px solid var(--edge);margin-top:9px;padding:8px 6px 0}
 #papers :is(.pb-topics,.pb-private) p{font-size:13px}
 .pb-private button{padding:5px 7px}
@@ -121,7 +145,13 @@
  .pb-private{order:3}
  .pb-topics>div{display:flex;gap:4px;flex-wrap:wrap}
  .pb-topics button{width:auto;font-size:12px;padding:4px 6px;background:var(--light)}
- .pb-topics h2{display:none}
+ .pb-topics h2{display:block;font-size:15px}
+ .pb-list article,.pb-list .pb-method{scroll-margin-top:12px}
+ .pb-facets label{flex:1 1 150px}
+ .pb-facets select{min-width:0;flex:1}
+ #papers .pb-research{overflow-wrap:anywhere}
+ .pb-research details{min-width:0}
+ #papers .pb-detail dl{grid-template-columns:minmax(0,1fr)}
  .pb-chart.pb-wide svg{min-width:660px}
  .pb-chart.pb-wide{overflow:auto}
 }

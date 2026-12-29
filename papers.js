@@ -2,7 +2,9 @@
 const paperLibrary=(()=>{
   const host=$('papers'),personalKey='johnny-papers-personal-v1';
   const labels={list:'論文列表',analysis:'研究分析',stars:'我的最愛',answers:'我的答案'};
-  const filters={q:'',versions:'',roles:'',tags:'',year:'',authors:'',venue:'',access:'',order:'desc'};
+  const topics=paperTopics;
+  const researchFields=['研究優先度','研究筆記','基準適合度','基準配對實驗','搬移實驗規劃'];
+  const filters={q:'',versions:'',roles:'',tags:'',year:'',authors:'',venue:'',access:'',order:'desc',...topics.dimensions};
   const defaults={tab:'list',onlyStars:false,...filters};
   const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[\s‐–—\-_.,，、]/g,'');
@@ -17,8 +19,8 @@ const paperLibrary=(()=>{
   const snapshot=()=>({...view,selected:[...selected]});
   function valid(v){
     return v&&Object.hasOwn(labels,v.tab)&&typeof v.onlyStars==='boolean'&&
-      Object.keys(filters).every(k=>typeof v[k]==='string'&&v[k].length<=400)&&
-      ['asc','desc'].includes(v.order)&&Array.isArray(v.selected)&&v.selected.length<=5000&&v.selected.every(idOK)&&
+      Object.keys(filters).every(k=>typeof v[k]==='string'&&v[k].length<=400||Object.hasOwn(topics.dimensions,k)&&!Object.hasOwn(v,k))&&
+      topics.orders.some(([order])=>order===v.order)&&Array.isArray(v.selected)&&v.selected.length<=5000&&v.selected.every(idOK)&&
       Object.keys(v).every(k=>k==='selected'||Object.hasOwn(defaults,k));
   }
   const remember=()=>memory.set('papers',snapshot());
@@ -47,17 +49,17 @@ const paperLibrary=(()=>{
   async function show(){
     const token=++revision;
     const saved=memory.get('papers',null);
-    if(valid(saved)){const {selected:ids,...state}=saved;view=state;selected=new Set(ids)}
+    if(valid(saved)){const {selected:ids,...state}=saved;view={...defaults,...state};selected=new Set(ids)}
     loadPersonal();
     host.innerHTML='<section>正在載入 ENAS map 文獻…</section>';
     try{
-      const data=await readJSON('papers/catalog.bin');
+      const data=(await readJSON('papers/catalog.bin')).map(topics.enrich);
       if(token!==revision)return;
       catalog=data;
       index=new Map(data.map(p=>[p.id,p]));
       selected=new Set([...selected].filter(id=>index.has(id)));
       for(const p of data){
-        texts.set(p.id,norm([p.title,p.name,...p.authors,p.venue,p.year,p.summary,...p.tags,...(p.aliases||[]),p.url,...Object.values(p.fields)].join(' ')));
+        texts.set(p.id,norm([p.title,p.name,...p.authors,p.venue,p.year,p.summary,...p.tags,...(p.aliases||[]),p.url,...Object.values(p.fields),JSON.stringify(p.research)].join(' ')));
         links.set(p.id,[]);
       }
       for(const p of data)for(const id of p.parents)links.get(id)?.push(p.id);
@@ -114,42 +116,48 @@ const paperLibrary=(()=>{
       words.every(w=>texts.get(p.id).includes(w));
   }
   function side(base){
-    const topics=paperCharts.counts(base,'tags');
+    const tags=paperCharts.counts(base,'tags').filter(([s])=>!topics.collections.includes(s));
     const topic=(name,n)=>button('topic','<span>'+e(name||'全部主題')+'</span><b>'+n+'</b>','data-topic="'+e(name)+'" aria-pressed="'+(view.tags===name)+'"');
-    if(view.tags&&!topics.some(t=>t[0]===view.tags))topics.unshift([view.tags,0]);
-    $('pbSide').innerHTML='<section class="pb-topics"><h2>研究主題</h2><div>'+topic('',base.length)+topics.map(([s,n])=>topic(s,n)).join('')+'</div>'+
-      '<details><summary>收錄與標記方式</summary><p>合併 ENAS map 初版、v2、v3 的主文獻及 Neighbor。重複收錄只列一次，不同出版版本各自保留。</p><p>主題由題名和方法關鍵字整理，可交叉歸類。摘要是中文摘記或題名導讀。PDF 狀態反映建庫時的本機檔案，本站不提供原檔。</p></details></section>'+
+    if(view.tags&&!topics.collections.includes(view.tags)&&!tags.some(t=>t[0]===view.tags))tags.unshift([view.tags,0]);
+    $('pbSide').innerHTML='<section class="pb-topics"><h2>研究主題</h2><div class="pb-collections">'+topic('',base.length)+
+      topics.collections.map(s=>topic(s,base.filter(p=>p.tags.includes(s)).length)).join('')+'</div><div class="pb-categories">'+tags.map(([s,n])=>topic(s,n)).join('')+'</div>'+
+      '<details><summary>收錄與標記方式</summary><p>整合 ENAS map 初版、v2、v3、網路搜尋研究筆記、基準方法與搬移指南。相同書目只計一次，不同出版版本各自保留。</p><p>筆記含網路搜尋與既有館藏。研究優先度用來安排閱讀順序，基準適合度衡量方法的可比性。兩項分數皆不代表實驗勝率。PDF 狀態反映建庫時的本機檔案。</p></details></section>'+
       '<section class="pb-private"><h2>個人資料</h2><p>最愛和答案只存於此瀏覽器，換裝置時可匯出再匯入。</p>'+backupControls()+'</section>';
   }
   function results(){
+    const keepRanking=view.tags===topics.baseline&&host.querySelector('.pb-research details[open] table');
     const words=view.q.trim().split(/\s+/).map(norm).filter(Boolean);
     const base=catalog.filter(p=>test(p,words,true));
-    matching=base.filter(p=>!view.tags||p.tags.includes(view.tags)).sort((a,b)=>
-      (view.order==='asc'?1:-1)*(a.year-b.year)||a.name.localeCompare(b.name,'en',{sensitivity:'base'}));
+    matching=base.filter(p=>(!view.tags||p.tags.includes(view.tags))&&topics.matches(p,view)).sort((a,b)=>topics.compare(a,b,view));
     side(base);
     const analysis=view.tab==='analysis';
     const chips=(view.tags?pick('tags','',view.tags+' ×'):'')+(view.authors?pick('authors','',view.authors+' ×'):'')+
       (view.onlyStars&&analysis?button('all','我的最愛 ×'):'');
     $('pbMain').innerHTML='<section class="pb-bar section-head"><div class="row"><h2>'+matching.length+' 篇'+(view.onlyStars?'最愛文獻':'論文')+'</h2>'+chips+'</div><div class="row">'+
-      (!analysis?select('order','',[['desc','年份由新到舊'],['asc','年份由舊到新']]):'')+
+      (!analysis?select('order','排序',topics.orders):'')+
       button('selectAll','勾選篩選結果',matching.length?'':'disabled')+button('switch',analysis?'回到論文列表':'查看趨勢','class="primary"')+'</div></section>'+
+      (!analysis?topics.panel(matching,view,select):'')+
       (!matching.length?'<section class="pb-empty">'+(view.onlyStars&&!stars.size?'還沒有收藏。點選論文旁的星號即可加入最愛。':'沒有符合條件的論文。')+' '+button('all','顯示全部論文')+'</section>':
         analysis?paperCharts.render(view.versions?matching.map(p=>({...p,roles:p.byVersion[view.versions]})):matching,e):list());
+    if(keepRanking&&$('pbMain').querySelector('.pb-research table'))$('pbMain').querySelector('.pb-research details').open=true;
     tray();remember();
   }
   function list(){
-    const years=new Map();
+    const years=new Map(),scale=topics.scoreType(view.order);
     for(const p of matching){
-      if(!years.has(p.year))years.set(p.year,[]);
-      years.get(p.year).push(p);
+      const group=scale?(topics.rating(p,view)?scale:'未評分'):p.year;
+      if(!years.has(group))years.set(group,[]);
+      years.get(group).push(p);
     }
     return '<section class="pb-list">'+[...years].map(([year,rows])=>
-      '<details class="pb-year" data-year="'+year+'" '+(folded.has(year)?'':'open')+'><summary><b>'+year+' 年</b><span>'+rows.length+' 篇</span></summary>'+
+      '<details class="pb-year" data-year="'+year+'" '+(folded.has(year)?'':'open')+'><summary><b>'+year+(scale?'':' 年')+'</b><span>'+rows.length+' 篇</span></summary>'+
       rows.map(p=>'<article data-paper="'+p.id+'"><div class="pb-line">'+
         '<input type="checkbox" data-check="'+p.id+'" aria-label="勾選 '+e(p.name)+'" '+(selected.has(p.id)?'checked':'')+'>'+
-        button('expand','<strong>'+e(p.name)+'</strong><span>'+e(p.title)+'</span>','class="pb-title" aria-expanded="'+openRows.has(p.id)+'"')+
-        '<div class="pb-by"><b>'+e(p.venue)+'</b><small>'+e(p.authors[0]||'未列名')+(p.authors.length>1?' 等':'')+'</small></div>'+
-        '<div class="pb-tags">'+(paperReader.has(p)?button('read',paperReader.bilingual(p)?'中英閱讀':'原文 PDF','class="pb-read"'):'')+p.tags.slice(0,2).map(t=>'<span>'+e(t)+'</span>').join('')+'</div>'+
+        button('expand','<strong>'+e(view.tags===topics.notes?p.research.note.name:p.name)+'</strong><span>'+e(p.title)+'</span>','class="pb-title" aria-expanded="'+openRows.has(p.id)+'"')+
+        '<div class="pb-by"><b>'+(scale?p.year+' · ':'')+e(p.venue)+'</b><small>'+e(p.authors[0]||'作者未收錄')+(p.authors.length>1?' 等':'')+'</small></div>'+
+        '<div class="pb-tags">'+topics.badge(p,view)+(paperReader.has(p)?button('read',paperReader.bilingual(p)?'中英閱讀':'原文 PDF','class="pb-read"'):'')+
+        topics.pdfLinks(p)+
+        (view.tags===topics.notes?[p.research.note.topic,p.research.note.use]:view.tags===topics.baseline?[topics.rating(p,view)?.group||p.research.methods[0].group]:p.tags.slice(0,2)).map(t=>'<span>'+e(t)+'</span>').join('')+'</div>'+
         star(p)+'</div><div class="pb-detail" '+(openRows.has(p.id)?'> '+detail(p):'hidden>')+'</div></article>').join('')+'</details>').join('')+'</section>';
   }
   function star(p){
@@ -157,13 +165,15 @@ const paperLibrary=(()=>{
     return button('star',yes?'★':'☆','aria-pressed="'+yes+'" class="pb-star" aria-label="'+(yes?'移除最愛':'加入最愛')+' '+e(p.name)+'"');
   }
   const external=p=>'<a href="'+e(p.url)+'" target="_blank" rel="noopener noreferrer">'+(p.search?'搜尋原文':'原文與出版資料')+' ↗</a>';
-  const status=p=>p.versions.map(v=>v+' '+p.byVersion[v].join(' / ')).join('、')+' · '+(p.full?'有本機 PDF':'僅書目與摘記');
+  const status=p=>[...p.versions.map(v=>v+' '+p.byVersion[v].join(' / ')),p.research?.note?.source].filter(Boolean).join('、')+' · '+(p.full?'有本機 PDF':'僅書目與摘記');
   function detail(p){
+    const mapFields=Object.entries(p.fields).filter(([k])=>!researchFields.includes(k));
     const related=uniq([...p.parents,...links.get(p.id)]).map(id=>index.get(id)).filter(Boolean);
-    return '<div class="section-head"><b>'+e(p.venue)+' · '+p.year+'</b><div class="row">'+(paperReader.has(p)?button('read',paperReader.bilingual(p)?'閱讀譯文與原文':'閱讀原文 PDF','class="primary"'):button('library','本機全文'))+external(p)+'</div></div>'+
-      '<div class="pb-authors">'+(p.authors.map(s=>pick('authors',s,s)).join('')||'此版本未列名作者')+'</div>'+
-      '<div class="pb-muted">'+e(status(p))+' · '+e(p.tags.join('、'))+'</div><p><b>'+(p.brief?'題名導讀':'中文摘要')+'　</b>'+e(p.summary)+'</p>'+
-      (Object.keys(p.fields).length?'<details><summary>方法與比較欄位</summary><dl>'+Object.entries(p.fields).map(([k,v])=>'<dt>'+e(k)+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl></details>':'')+
+    return '<div class="section-head"><b>'+e(p.venue)+' · '+p.year+'</b><div class="row">'+(paperReader.has(p)?button('read',paperReader.bilingual(p)?'閱讀譯文與原文':'閱讀原文 PDF','class="primary"'):p.versions.length?button('library','本機全文'):'')+external(p)+'</div></div>'+
+      '<div class="pb-authors">'+(p.authors.map(s=>pick('authors',s,s)).join('')||'作者未收錄')+'</div>'+
+      '<div class="pb-muted">'+e(status(p))+' · '+e(p.tags.join('、'))+'</div><p><b>'+(!p.versions.length?'研究重點':p.brief?'題名導讀':'中文摘要')+'　</b>'+e(p.summary)+'</p>'+
+      topics.detail(p,view)+
+      (mapFields.length?'<details><summary>方法與比較欄位</summary><dl>'+mapFields.map(([k,v])=>'<dt>'+e(k)+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl></details>':'')+
       (related.length?'<details><summary>關聯文獻（'+related.length+'）</summary><div class="row">'+related.map(q=>button('locate',e(q.name)+' · '+q.year,'data-id="'+q.id+'"')).join('')+'</div></details>':'')+
       '<div class="row">'+button('one',promptLabel,'class="primary"')+button('cite','複製書目')+'</div>';
   }
@@ -197,7 +207,7 @@ const paperLibrary=(()=>{
     const ps=papers();
     if(!ps.length){$('pbDialog').close();return}
     const fields=[['出版',p=>p.year+' · '+p.venue],['作者',p=>p.authors.join('、')],['主題',p=>p.tags.join('、')],['收錄',status],['摘要',p=>(p.brief?'題名導讀 · ':'')+p.summary],
-      ...fieldOrder.filter(k=>ps.some(p=>p.fields[k])).map(k=>[k,p=>p.fields[k]])];
+      ...[...researchFields,...fieldOrder].filter(k=>ps.some(p=>p.fields[k])).map(k=>[k,p=>p.fields[k]])];
     dialog('彙整比較 · '+ps.length+' 篇','<div class="section-head pb-modal-intro"><span>橫向比較 ENAS map 欄位。空白以「未收錄」標示。</span>'+button('ask',promptLabel,'class="primary"')+'</div>'+
       '<div class="pb-scroll"><table class="pb-compare"><thead><tr><th>項目</th>'+ps.map((p,i)=>'<th>['+(i+1)+'] '+e(p.name)+' '+button('drop','移除','data-id="'+p.id+'"')+'</th>').join('')+'</tr></thead><tbody>'+
       '<tr><th>論文</th>'+ps.map(p=>'<td>'+e(p.title)+'<br>'+external(p)+'</td>').join('')+'</tr>'+
@@ -327,7 +337,7 @@ const paperLibrary=(()=>{
   });
   host.addEventListener('toggle',ev=>{
     const t=ev.target;
-    if(t.dataset.year)folded[t.open?'delete':'add'](Number(t.dataset.year));
+    if(t.dataset.year)folded[t.open?'delete':'add'](Number(t.dataset.year)||t.dataset.year);
   },true);
   host.addEventListener('change',ev=>{
     const t=ev.target;
@@ -370,9 +380,25 @@ const paperLibrary=(()=>{
       case 'switch':view.tab=view.tab==='analysis'?(view.onlyStars?'stars':'list'):'analysis';layout();break;
       case 'all':Object.assign(view,defaults);folded.clear();layout();break;
       case 'reset':Object.assign(view,filters);folded.clear();layout();break;
-      case 'topic':view.tags=view.tags===topic?'':topic;folded.clear();results();break;
+      case 'topic':{
+        const next=view.tags===topic?'':topic;
+        Object.assign(view,topics.dimensions,{tags:next,order:topics.defaultOrder(next)});
+        folded.clear();results();break;
+      }
       case 'pick':
+        if(key==='tags')Object.assign(view,topics.dimensions,{order:topics.defaultOrder(value)});
         view[key]=value;view.tab=view.onlyStars?'stars':'list';folded.clear();layout();host.scrollIntoView();break;
+      case 'jump':{
+        const target=host.querySelector('article[data-paper="'+id+'"]');
+        if(!target)break;
+        target.closest('details').open=true;
+        const expand=target.querySelector('[data-act=expand]');
+        if(expand.getAttribute('aria-expanded')==='false')expand.click();
+        const method=b.dataset.rank&&target.querySelector('[data-method="'+b.dataset.rank+'"]');
+        if(method)method.open=true;
+        (method?method.querySelector('summary'):expand).focus({preventScroll:true});
+        (method||target).scrollIntoView({block:'start'});break;
+      }
       case 'locate':locate([id]);break;
       case 'selectAll':for(const q of matching)selected.add(q.id);checkVisible();break;
       case 'clear':selected.clear();checkVisible();break;
