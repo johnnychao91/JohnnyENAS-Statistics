@@ -244,10 +244,13 @@ function restorePlot(items,saved){
     ?'V1_101_LW_BP':saved.group;
   const picker=$('group');
   picker.replaceChildren(new Option('所有實驗',''));
-  const sections=new Map(['最佳結果','中位結果','最差結果','PS','ES','MSS','其他'].map(name=>[name,el('optgroup')]));
+  const sections=new Map(['最佳結果','中位結果','最差結果','PS','ES','MSS','LW','obj','JohnnyENAS_C（NSGA-III）','其他'].map(name=>[name,el('optgroup')]));
   for(const name of groups){
     const result=name.match(/_(最佳|中位|最差)(?:HV|IGD)$/)?.[1];
-    const section=result?result+'結果':name.match(/_LW_(PS|ES|MSS)(?:_|$)/)?.[1]||'其他';
+    const section=result?result+'結果':
+      name.includes('_obj_')?'obj':
+      name.includes('_JohnnyENAS_C_')?'JohnnyENAS_C（NSGA-III）':
+      name.match(/_LW_(PS|ES|MSS)(?:_|$)/)?.[1]||(name.includes('_LW_')&&!name.endsWith('_BP')?'LW':'其他');
     const n=items.filter(e=>e.groups.includes(name)).length;
     sections.get(section).append(new Option(name+'（'+n+' 個實驗）',name));
   }
@@ -255,7 +258,7 @@ function restorePlot(items,saved){
     section.label=label.endsWith('結果')?label+' · 自動更新':label;
     picker.append(section);
   }
-  const preferred=group??groups.find(name=>name.endsWith('_MSS'))??groups[0];
+  const preferred=group??groups.find(name=>name.endsWith('_LW_MSS'))??groups[0];
   picker.value=groups.includes(preferred)?preferred:'';
   state.group=picker.value;
   options('mode',['',...sorted(items.map(e=>e.mode))],saved.mode,'所有版本');

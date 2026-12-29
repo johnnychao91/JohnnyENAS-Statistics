@@ -127,6 +127,16 @@ const experimentTests=(()=>{
     const included=new Set(family.map(e=>e.id));
     const missing=scope.ids.length-family.length;
     const isControl=e=>{
+      const label=e.groupLabels?.[group];
+      if(group.endsWith('_obj_revJacov'))return label==='FLOPs + SynFlow + Jacov';
+      if(group.includes('_obj_'))return e.metrics.length===4;
+      if(group.endsWith('_LW_代理對照'))return e.algorithm==='synflow';
+      if(group.endsWith('_LW_五目標對照')||/_JohnnyENAS_C_pop\d+$/.test(group)){
+        return e.algorithm===(family.some(item=>item.algorithm==='JohnnyENAS_B')?'JohnnyENAS_B':'LW_JohnnyENAS_B');
+      }
+      if(/_LW_(菁英比例|交配策略|突變策略|決策來源|最差位置突變倍率|[AB]_指標正規化)$/.test(group)){
+        return ['菁英比例 0','交配 best_to_samebit','突變 mix','決策 dual','突變倍率 3×','正規化 none'].includes(label);
+      }
       const interval=group.endsWith('_MSS')?e.mss:group.includes('_LW_ES')?(e.es??[0,0]):e.ps??e.bp;
       return interval?.length===2&&interval.every(n=>n===0);
     };
