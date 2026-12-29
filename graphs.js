@@ -404,7 +404,7 @@ async function redraw({keepEditor=false}={}){
     for(let i=0;i<styles.length;i+=6){
       await Promise.all(styles.slice(i,i+6).map(async (item,j)=>{
         const e=item.e;
-        const records=await readJSON('plots/'+ds+'/'+e.id+'.bin');
+        const records=await readJSON(experimentFile(e,'plots/'+ds+'/'+e.id+'.bin'));
         const runs=runChoices.select(records,runSet(e),run).filter(r=>!cv||r.curve);
         // Decorate only the plotted label, never the saved experiment name.
         const name=item.name+(run!=='all'&&runs.length?' · #'+runs[0].position:'');

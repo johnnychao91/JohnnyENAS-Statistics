@@ -48,11 +48,11 @@ const evaluationHistory=(()=>{
   async function load(data,ds,keys,val,rev,progress){
     const jobs=data.flatMap(({e,runs})=>runs.map(run=>({e,run})));
     progress.max+=jobs.length;
-    const prefix='evaluations/'+ds+'/';
     let failed=0;
     for(let i=0;i<jobs.length;i+=6){
       if(rev!==state.revision)return;
       await Promise.all(jobs.slice(i,i+6).map(async({e,run})=>{
+        const prefix=experimentFile(e,'evaluations/'+ds+'/');
         const table=prefix+'table-'+(ds==='NAS101'?0:run.seed)+'.bin';
         try{
           const [shared,values]=await Promise.all([binary(table),binary(prefix+e.id+'-'+run.id+'.bin')]);

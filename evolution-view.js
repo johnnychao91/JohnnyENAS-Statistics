@@ -44,7 +44,7 @@ const evolutionView=(()=>{
   async function render(items,rev){
     const choice=selection(items), ds=prevDataset;
     if(!choice){clear('從左側實驗清單勾選實驗與 seed。');return}
-    const {e,pos}=choice,path='evolution/'+ds+'/'+e.id+'.bin';
+    const {e,pos}=choice,path=experimentFile(e,'evolution/'+ds+'/'+e.id+'.bin');
     if(data&&loaded?.path===path&&data.seed===prefs.seed){draw();return}
     clear('載入 '+ds+' · '+e.algorithm+' · Run #'+pos+'…');
     const current=request;
