@@ -244,9 +244,9 @@ function restorePlot(items,saved){
     ?'V1_101_LW_BP':saved.group;
   const picker=$('group');
   picker.replaceChildren(new Option('所有實驗',''));
-  const sections=new Map(['最佳結果','中位結果','PS','ES','MSS','其他'].map(name=>[name,el('optgroup')]));
+  const sections=new Map(['最佳結果','中位結果','最差結果','PS','ES','MSS','其他'].map(name=>[name,el('optgroup')]));
   for(const name of groups){
-    const result=name.match(/_(最佳|中位)(?:HV|IGD)$/)?.[1];
+    const result=name.match(/_(最佳|中位|最差)(?:HV|IGD)$/)?.[1];
     const section=result?result+'結果':name.match(/_LW_(PS|ES|MSS)(?:_|$)/)?.[1]||'其他';
     const n=items.filter(e=>e.groups.includes(name)).length;
     sections.get(section).append(new Option(name+'（'+n+' 個實驗）',name));
@@ -266,7 +266,7 @@ function restorePlot(items,saved){
   const defaults=initial.length?initial:items.slice(0,4);
   const ids=new Set((state.group?initial:items).map(e=>e.id));
   // Follow a replaced cohort only for full-group selections. Never widen a custom test.
-  if (/_(?:最佳|中位)(?:HV|IGD)$/.test(state.group)){
+  if (/_(?:最佳|中位|最差)(?:HV|IGD)$/.test(state.group)){
     const replaced=old=>Array.isArray(old)&&old.length===ids.size&&old.some(id=>!ids.has(id));
     if(replaced(saved.picks))saved.picks=[...ids];
     const scope=saved.testPlan?.scopes?.find(s=>s.group===state.group);
