@@ -127,7 +127,7 @@ const experimentTests=(()=>{
     const included=new Set(family.map(e=>e.id));
     const missing=scope.ids.length-family.length;
     const isControl=e=>{
-      const interval=group.endsWith('_MSS')?e.mss:group.includes('_LW_ES')?e.es:e.ps??e.bp;
+      const interval=group.endsWith('_MSS')?e.mss:group.includes('_LW_ES')?(e.es??[0,0]):e.ps??e.bp;
       return interval?.length===2&&interval.every(n=>n===0);
     };
     if(!scope.baseline&&!missing)scope.baseline=(family.find(isControl)??family[0])?.id||'';

@@ -23,15 +23,25 @@ function options(id,vals,preferred,placeholder){
 function sorted(a){return Array.from(new Set(a)).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}))}
 function titleOf(e){
   const m=e.mss.some(Boolean), ps=e.ps ?? e.bp ?? [0,0], g=$('group').value;
+  const es=e.es??[0,0];
+  const nickname=e.groupLabels?.[g];
+  if(nickname)return nickname+(g.endsWith('_MSS')&&!e.limit?' · 無限制':'');
+  if(g.includes('_LW_ES_')||g.endsWith('_LW_ES'))return (es.some(Boolean)?'ES（'+e.es_mode+'）':'ES 關閉')+' '+es.join(' → ');
   if(g.includes('_LW_PS_') || g.endsWith('_BP') || g.endsWith('_PS'))return 'PS區間 '+ps.join(' → ');
   if(g.endsWith('_MSS'))return 'MSS區間 '+e.mss.join(' → ')+(e.limit?'':' · 無限制');
-  return e.algorithm+(ps.some(Boolean)?' · PS（'+(e.ps_mode ?? 'BP')+'） '+ps.join(' → '):m?' · MSS '+e.mss.join(' → '):'');
+  return e.algorithm+(ps.some(Boolean)?' · PS（'+(e.ps_mode ?? 'BP')+'） '+ps.join(' → '):m?' · MSS '+e.mss.join(' → '):'')+
+    (es.some(Boolean)?' · ES（'+e.es_mode+'） '+es.join(' → '):'');
 }
 function details(e){
-  return [e.algorithm,e.mode,'pop '+e.pop,e.metrics.join(' / '),e.lw.length?'LW '+e.lw.join(' / '):'',e.lw.length?'elite '+e.elite+' · '+e.strategy:'',e.seeds.length+' runs × '+e.budget].filter(Boolean).join(' · ');
+  return [e.algorithm,e.mode,'pop '+e.pop,e.metrics.join(' / '),e.lw.length?'LW '+e.lw.join(' / '):'',e.lw.length?'elite '+e.elite+' · '+e.strategy:'',groupPositions(e).length+' runs × '+e.budget].filter(Boolean).join(' · ');
 }
 function selected(){return [...state.picks].map(k=>state.index.experiments.find(e=>e.id===k)).filter(Boolean)}
-function runSet(e){return state.runs[e.id]??=new Set(e.seeds.map((_,i)=>i))}
+// Restrict by seed but keep original positions for the run dropdown and data files.
+function groupPositions(e){
+  const seeds=e.groupSeeds?.[$('group').value];
+  return e.seeds.flatMap((seed,i)=>!seeds||seeds.includes(seed)?[i]:[]);
+}
+function runSet(e){return state.runs[e.id]??=new Set(groupPositions(e))}
 function pick(e,on){
   if(on){state.picks.add(e.id);if(!runSet(e).size)delete state.runs[e.id]}
   else state.picks.delete(e.id);
@@ -40,6 +50,10 @@ function groupChanged(){
   state.filter=false;
   $('algorithm').value=$('mode').value=$('keyword').value='';
   const g=$('group').value;
+  for(const e of state.index.experiments){
+    if(e.groupSeeds?.[g]||e.groupSeeds?.[state.group])delete state.runs[e.id];
+  }
+  state.group=g;
   if(g){
     state.picks.clear();
     const group=state.index.experiments.filter(e=>e.groups.includes(g)).sort((a,b)=>titleOf(a).localeCompare(titleOf(b)));
@@ -60,13 +74,15 @@ function list(){
   const rows=state.visible.map(e=>{
     const row=el('div'),lbl=el('label'),box=el('input'),info=el('details'),desc=el('summary'),wrap=el('div');
     row.className='variant';box.type='checkbox';box.className='pick';box.checked=state.picks.has(e.id);
+    const positions=groupPositions(e);
     const count=()=>{
-      box.indeterminate=box.checked && runSet(e).size<e.seeds.length;
-      desc.textContent=(box.checked?runSet(e).size:0)+' / '+e.seeds.length+' runs · 選擇 seed';
+      box.indeterminate=box.checked && runSet(e).size<positions.length;
+      desc.textContent=(box.checked?runSet(e).size:0)+' / '+positions.length+' runs · 選擇 seed';
     };
     count();wrap.className='seeds';
     function seeds(){
-      wrap.replaceChildren(...e.seeds.map((seed,i)=>{
+      wrap.replaceChildren(...positions.map(i=>{
+        const seed=e.seeds[i];
         const item=el('label'),c=el('input');c.type='checkbox';c.checked=box.checked&&runSet(e).has(i);
         c.onchange=()=>{
           if(!box.checked)runSet(e).clear();
@@ -203,7 +219,7 @@ function currentPlot(){
   // Keep only partial selections. A full selection includes new runs after a data refresh.
   for(const e of state.index.experiments){
     const runs=state.runs[e.id];
-    if(runs?.size&&runs.size<e.seeds.length)saved.seeds[e.id]=[...runs].map(i=>e.seeds[i]);
+    if(runs?.size&&runs.size<groupPositions(e).length)saved.seeds[e.id]=[...runs].map(i=>e.seeds[i]);
   }
   if(activePage==='evolution')saved.evolution=evolutionView.snapshot();
   else if(activePage!=='tests')saved[activePage]=$('run').value;
@@ -226,24 +242,34 @@ function restorePlot(items,saved){
   // Retain selections from the original BP group after its rename in the console.
   const group=saved.group==='101_LW_BP'&&!groups.includes(saved.group)&&groups.includes('V1_101_LW_BP')
     ?'V1_101_LW_BP':saved.group;
-  options('group',['',...groups],group??groups[0],'所有實驗');
-  for(const opt of $('group').options){
-    if(opt.value)opt.textContent=opt.value+'（'+items.filter(e=>e.groups.includes(opt.value)).length+' 個實驗）';
+  const picker=$('group');
+  picker.replaceChildren(new Option('所有實驗',''));
+  const sections=new Map(['最佳結果','PS','ES','MSS','其他'].map(name=>[name,el('optgroup')]));
+  for(const name of groups){
+    const section=/最佳(?:HV|IGD)$/.test(name)?'最佳結果':name.match(/_LW_(PS|ES|MSS)(?:_|$)/)?.[1]||'其他';
+    const n=items.filter(e=>e.groups.includes(name)).length;
+    sections.get(section).append(new Option(name+'（'+n+' 個實驗）',name));
   }
+  for(const [label,section] of sections)if(section.children.length){
+    section.label=label;picker.append(section);
+  }
+  const preferred=group??groups.find(name=>name.endsWith('_MSS'))??groups[0];
+  picker.value=groups.includes(preferred)?preferred:'';
+  state.group=picker.value;
   options('mode',['',...sorted(items.map(e=>e.mode))],saved.mode,'所有版本');
   options('algorithm',['',...sorted(items.map(e=>e.algorithm))],saved.algorithm,'所有演算法');
   $('keyword').value=typeof saved.keyword==='string'?saved.keyword:'';
   state.filter=saved.filter===true;
   const initial=items.filter(e=>e.groups.includes($('group').value));
   const defaults=initial.length?initial:items.slice(0,4);
-  const ids=new Set(items.map(e=>e.id));
+  const ids=new Set((state.group?initial:items).map(e=>e.id));
   state.picks=new Set(Array.isArray(saved.picks)?saved.picks.filter(id=>ids.has(id)):
     defaults.sort((a,b)=>titleOf(a).localeCompare(titleOf(b))).map(e=>e.id));
   state.runs={};
   for(const e of items){
     const seeds=saved.seeds?.[e.id];
     if(!Array.isArray(seeds))continue;
-    const runs=new Set(e.seeds.flatMap((seed,i)=>seeds.includes(seed)?[i]:[]));
+    const runs=new Set(groupPositions(e).filter(i=>seeds.includes(e.seeds[i])));
     if(runs.size)state.runs[e.id]=runs;
     else state.picks.delete(e.id);
   }
@@ -429,12 +455,13 @@ function setup(items){
   $('front').options[1].disabled=!items.some(e=>e.last);
   if($('front').options[1].disabled)$('front').value='archive';
   const refs=activeReferences();
-  const max=Math.max(1,...items.concat(refs).map(e=>e.seeds.length)),run=$('run');
+  const positions=new Set(items.concat(refs).flatMap(groupPositions)),run=$('run');
+  if(!positions.size)positions.add(0);
   const pref=run.dataset.preferred||run.value;delete run.dataset.preferred;
   run.replaceChildren(new Option('全部 runs','all'),
     ...Array.from(runChoices.modes,([key,mode])=>new Option(mode.label,key)),
-    ...Array.from({length:max},(_,i)=>new Option('Run #'+i,i)));
-  run.value=pref==='all'||runChoices.modes.has(pref)||Number(pref)<max?pref:'0';
+    ...[...positions].sort((a,b)=>a-b).map(i=>new Option('Run #'+i,i)));
+  run.value=pref==='all'||runChoices.modes.has(pref)||positions.has(Number(pref))?pref:String(Math.min(...positions));
   if(refEntries.length)refreshReferenceCount();
   $('counter').textContent='已選 '+items.length+' / '+state.index.experiments.length+' 個變體';
   valButtons.forEach((b,i)=>b.classList.toggle('active',state.dimension===i));
