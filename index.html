@@ -321,7 +321,7 @@
       <div class="row">
         <label class="inline">檢定模式<select id="testMode">
           <option value="baseline">指定 Baseline＋Holm</option>
-          <option value="baseline_raw">指定 Baseline（未校正）</option>
+          <option value="baseline_raw">指定 Baseline</option>
           <option value="none">未校正（探索分析）</option>
           <option value="bonferroni">Bonferroni</option>
           <option value="holm">Holm</option>
@@ -348,7 +348,7 @@
       <p>每個 run 取驗證 Archive 最後一次的 HV 和 IGD。兩個實驗各自使用左側勾選的 seed，同名 seed 也視為獨立樣本。缺少最終分數的 run 會排除。</p>
       <p>雙尾 Student t 檢定假設兩組變異數相等。HV、IGD 分開計算，每對有效實驗只計一次。以未四捨五入的判定用 p 值 ≤ α 判定顯著。未校正與舊版使用原始 p 值，其餘模式使用校正後 p 值。</p>
       <p>舊版依原報告設定 α = 0.05 ÷ 檢定範圍內該指標有分數的實驗數。要重現舊結果，請勾選當時的實驗和 seed，再按「改用左側勾選」。其他模式的 α 為 0.05。</p>
-      <p>兩種「指定 Baseline」模式都只判定與對照組的比較。對照組顯示在矩陣的第一列和第一欄。「指定 Baseline（未校正）」直接以原始 p ≤ 0.05 判定，「指定 Baseline＋Holm」先做多重比較校正。</p>
+      <p>兩種「指定 Baseline」模式都只判定與對照組的比較。對照組顯示在矩陣的第一列和第一欄。「指定 Baseline」直接以原始 p ≤ 0.05 判定，「指定 Baseline＋Holm」先做多重比較校正。</p>
       <p>其他模式比較範圍內所有配對。Bonferroni 將 p 乘以比較數，Holm 將 p 由小到大排序，依序乘以剩餘比較數並取截至該項的最大值，結果最高為 1。</p>
       <p>左側勾選控制矩陣顯示。灰格不參與顯著判定，可切換至原始 p 值或 Cohen’s d 查看。CSV 與報告另含隱藏的比較，PNG 保留目前畫面。</p>
       <p>欄名下方是平均值 ± 母體標準差。Cohen’s d 沿用原報告，以平均差的絕對值除以兩組母體變異數平均的平方根。d 達 0.2、0.5、0.8 分別代表小、中、大效果。</p>
