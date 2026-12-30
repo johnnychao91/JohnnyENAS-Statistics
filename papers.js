@@ -7,7 +7,19 @@ const paperLibrary=(()=>{
   const filters={q:'',versions:'',roles:'',tags:'',year:'',authors:'',venue:'',access:'',order:'desc',...topics.dimensions};
   const defaults={tab:'list',onlyStars:false,...filters};
   const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[\s‐–—\-_.,，、]/g,'');
+  const wording=s=>s.replaceAll('支配','凌越');
+  const norm=s=>wording(s.normalize('NFKC').toLowerCase().replace(/[\s‐–—\-_.,，、]/g,''));
+  // Only adapt editorial text. Keep citations, reader files and personal notes intact.
+  function displayPaper(p){
+    const textFields=row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k,typeof v==='string'?wording(v):v]));
+    const item={...p,name:wording(p.name),summary:wording(p.summary),fields:textFields(p.fields)};
+    if(p.research){
+      const r=item.research={...p.research};
+      if(r.note)r.note=textFields(r.note);
+      if(r.methods)r.methods=r.methods.map(textFields);
+    }
+    return topics.enrich(item);
+  }
   const idOK=x=>typeof x==='string'&&/^[\da-f]{12}$/.test(x);
   const button=(act,text,extra='')=>'<button type="button" data-act="'+act+'" '+extra+'>'+text+'</button>';
   const pick=(key,value,label)=>button('pick',e(label),'data-key="'+key+'" data-value="'+e(value)+'"');
@@ -53,7 +65,7 @@ const paperLibrary=(()=>{
     loadPersonal();
     host.innerHTML='<section>正在載入 ENAS map 文獻…</section>';
     try{
-      const data=(await readJSON('papers/catalog.bin')).map(topics.enrich);
+      const data=(await readJSON('papers/catalog.bin')).map(displayPaper);
       if(token!==revision)return;
       catalog=data;
       index=new Map(data.map(p=>[p.id,p]));

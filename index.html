@@ -16,9 +16,9 @@
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
 <script src="./plots.js?v=groups5" defer></script><script src="./figure.js?v=overlay1" defer></script><script src="./evaluations.js?v=pack1" defer></script><script src="./graphs.js?v=pack1" defer></script>
 <script src="./ttest.js?v=testScope2" defer></script><script src="./tests.js?v=groups3" defer></script>
-<script src="./simulation.js?v=es1" defer></script><script src="./simulation-view.js?v=es1" defer></script>
+<script src="./simulation.js?v=es1" defer></script><script src="./simulation-view.js?v=es2" defer></script>
 <script src="./evolution.js?v=1" defer></script><script src="./evolution-view.js?v=pack1" defer></script>
-<script src="./paper-io.js?v=2" defer></script><script src="./paper-charts.js?v=1" defer></script><script src="./paper-topics.js?v=1" defer></script><script src="./paper-reader.js?v=online1" defer></script><script src="./papers.js?v=topics1" defer></script>
+<script src="./paper-io.js?v=2" defer></script><script src="./paper-charts.js?v=1" defer></script><script src="./paper-topics.js?v=1" defer></script><script src="./paper-reader.js?v=online1" defer></script><script src="./papers.js?v=topics2" defer></script>
 <script src="./settings.js?v=testScope1" defer></script>
 </head><body>
 <div id="gate">
@@ -172,7 +172,7 @@
         <div class="section-head"><h2 id="simName"></h2><span id="simBadge" class="sim-tag"></span></div>
         <p id="simRule"></p>
         <label id="simNoveltyRow" class="inline">距離依據 <select id="simNovelty"><option value="architecture">架構差異</option><option value="objective">搜尋目標</option></select></label>
-        <label id="simGainRow" class="inline">貢獻依據 <select id="simGain"><option value="dominance">支配數</option><option value="hv">HV 改善量</option></select></label>
+        <label id="simGainRow" class="inline">貢獻依據 <select id="simGain"><option value="dominance">凌越數</option><option value="hv">HV 改善量</option></select></label>
         <div class="sim-stats">
           <div>當代父代池<b id="simPool"></b></div><div>特殊候選<b id="simEligible"></b></div><div>當代 PS 配對<b id="simUsed"></b></div>
         </div>
@@ -199,7 +199,7 @@
         <div class="sim-foot" id="simEsTiming"></div>
       </section>
       <section id="simSplitPanel" hidden>
-        <div class="section-head"><h2>非支配分層</h2><span id="simEsRank" class="sim-tag"></span></div>
+        <div class="section-head"><h2>非凌越分層</h2><span id="simEsRank" class="sim-tag"></span></div>
         <table id="simRanks">
           <thead><tr><th>層級</th><th>候選</th><th>留存</th><th>淘汰</th></tr></thead>
           <tbody id="simRankRows"></tbody>
@@ -217,7 +217,7 @@
       <p>第 1 代隨機評估 50 個架構。其後每代以前一代留存的 50 個架構為父代池，隨機配成 25 對。配對前的進度達 PS 起點且低於終點時，特殊候選可替換第一父代，同分隨機選。若與第二父代重複，就讓原第一父代當搭檔。沒有候選時保留隨機配對。</p>
       <p>金色外圈標出有機會擔任特殊父代的候選。橘色菱形是實際配對的第一父代，包含未啟用 PS 或回退時的隨機第一父代。藍色圈是本代交配前的父代池。可點圖例單獨開關圖層。</p>
       <p>每對交換單點後段、兩點間片段或隨機位置，產生兩個子代。各子代有 50% 機率突變一處，同批子代重複時繼續突變。子代若與原父代池中的架構相同，合併為一個父代候選，評估次數照計。</p>
-      <p>ES（Environmental Selection，環境選擇）決定哪 50 個架構進入下一代。從第一個非支配層依序保留，只有名額不足的那層需要截斷。金色外圈標出此層。圖中前緣涵蓋歷史評估，當代留存則只看本批父代與子代。</p>
+      <p>ES（Environmental Selection，環境選擇）決定哪 50 個架構進入下一代。從第一個非凌越層依序保留，只有名額不足的那層需要截斷。金色外圈標出此層。圖中前緣涵蓋歷史評估，當代留存則只看本批父代與子代。</p>
       <p>PS 和 ES 可分開設定。兩者都以交配前的進度判斷，包含起點、不含終點。ES 區間外或設為 0 → 0 時沿用 CD。NSGA3 使用 50 個參考方向，AD 比較六個基因位置。相同 seed 可重播模擬。</p>
       <p>驗證誤差只用於畫圖。理想前緣涵蓋整片點雲，已探索前緣只用截至當代的評估。累積分布會合併歷代出現過的角色，同一架構能有多種角色。進度計入跨代重複評估，因此 5,000 次評估不代表遍歷全部架構。</p>
       <p>本頁演示簡化的雙目標演化流程，沒有使用真實實驗分數。更改規則會從同一初始族群重播到目前進度。切換「親子配對」或「留存結果」可檢視同一代的兩個階段。</p>

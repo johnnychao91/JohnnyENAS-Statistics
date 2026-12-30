@@ -136,7 +136,7 @@ const simulationView=(()=>{
       row('後續各層',size*2-es.repeats-full-(split?.layer.length||0),0);
     }
     $('simSplitReason').textContent=!es?'開始選擇後，可查看各層的留存數量。':!split?
-      '前面的非支配層剛好填滿所有名額，本代無須截斷。':
+      '前面的非凌越層剛好填滿所有名額，本代無須截斷。':
       '金圈標出第 '+split.rank+' 層的 '+split.layer.length+' 個候選，依 '+mode+' 選出 '+split.slots+' 個。'+
       (mode==='CD'?'':split.changed?'同一批候選若改用 CD，會換掉 '+split.changed+' 個架構。':'這一批用 CD 也會保留相同架構。');
     $('simFindSplit').hidden=cfg.step===steps;
