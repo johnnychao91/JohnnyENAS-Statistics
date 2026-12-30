@@ -5,7 +5,7 @@ const experimentTests=(()=>{
   const heading=metric=>metric+(metric==='HV'?'（越大越好）':'（越小越好）');
   const relation=d=>d>0?'較佳':d<0?'較差':'相近';
   const field=()=>$('testValue').value;
-  const label=()=>field()==='d'?'Cohen’s d':field()==='p'||['none','legacy'].includes(report.mode)?'原始 p 值':'校正後 p 值';
+  const label=()=>field()==='d'?'Cohen’s d':field()==='p'||studentTest.unadjusted(report.mode)||report.mode==='legacy'?'原始 p 值':'校正後 p 值';
   const formatP=p=>String(Number(p.toPrecision(4)));
   const summary=s=>s.n?s.mean.toFixed(6)+' ± '+s.std.toFixed(6):'無有效分數';
   const value=c=>!c?'N/A':field()==='adjusted'&&c.reject===null?'—':
@@ -13,7 +13,7 @@ const experimentTests=(()=>{
   const decision=c=>c.reject===null?'未納入檢定':c.reject?'達顯著，拒絕 H₀':'未達顯著，未拒絕 H₀';
   const familyText=m=>m.compared?'α = '+Number(m.alpha.toPrecision(6))+
     (report.mode==='legacy'?'（0.05 ÷ '+m.count+'）':'')+
-    ' · 校正範圍內 '+m.significant+' / '+m.compared+' 組達顯著':'範圍內無有效比較';
+    ' · 檢定範圍內 '+m.significant+' / '+m.compared+' 組達顯著':'範圍內無有效比較';
   function color(c){
     if(!c||c.reject===null)return '#f4f6f5';
     const end=c.direction<0?[248,104,107]:[99,190,123];
@@ -25,7 +25,7 @@ const experimentTests=(()=>{
     const prefix=row.name+' 相較於 '+col.name;
     if(!c)return prefix+' · 缺少有效分數';
     return prefix+' · '+m.metric+' 平均表現'+relation(c.direction)+' · 原始 p = '+formatP(c.p)+
-      (c.adjusted!==null&&report.mode!=='none'?' · 校正後 p = '+formatP(c.adjusted):'')+
+      (c.adjusted!==null&&!studentTest.unadjusted(report.mode)?' · 校正後 p = '+formatP(c.adjusted):'')+
       ' · d = '+c.d.toFixed(3)+'（'+levels[c.effect]+'） · '+decision(c);
   }
   function matrix(m){
@@ -109,6 +109,10 @@ const experimentTests=(()=>{
     $('testMatrices').replaceChildren();
     $('testProgress').hidden=true;
   }
+  // Keep the saved scope and sidebar order intact, even when the control is hidden.
+  function baselineFirst(list,base){
+    return list.indexOf(base)>0?[base,...list.filter(item=>item!==base)]:list;
+  }
   function configure(shown){
     const group=$('group').value,saved=state.datasets[prevDataset];
     const plan=saved.testPlan??={mode:'baseline',scopes:[]};
@@ -141,12 +145,14 @@ const experimentTests=(()=>{
       return interval?.length===2&&interval.every(n=>n===0);
     };
     if(!scope.baseline&&!missing)scope.baseline=(family.find(isControl)??family[0])?.id||'';
-    const base=byId.get(scope.baseline),useBase=plan.mode==='baseline';
+    const useBase=studentTest.usesBaseline(plan.mode);
+    const base=useBase?byId.get(scope.baseline):null;
+    const ordered=baselineFirst(family,base);
     const control=$('testBaseline'),mode=$('testMode');
     mode.value=plan.mode;
     mode.onchange=()=>{plan.mode=mode.value;redraw()};
     $('testBaseLabel').hidden=!useBase;
-    control.replaceChildren(...family.map(e=>new Option(option(e),e.id)));
+    control.replaceChildren(...ordered.map(e=>new Option(option(e),e.id)));
     control.value=scope.baseline;
     control.disabled=!family.length;
     control.onchange=()=>{scope.baseline=control.value;redraw()};
@@ -172,23 +178,23 @@ const experimentTests=(()=>{
     }));
     if(restore)Array.from(choices.querySelectorAll('input')).find(b=>b.value===restore)?.focus({preventScroll:true});
     $('testHint').textContent='左側只切換矩陣顯示。'+(useBase?'僅判定與 Baseline 的比較。':'判定範圍內的所有配對。')+
-      (plan.mode==='none'?'使用原始 p 值，未控制多重比較。':
+      (studentTest.unadjusted(plan.mode)?'以原始 p ≤ 0.05 判定，未做多重比較校正。':
         plan.mode==='legacy'?'舊版以原始 p 值判定，HV、IGD 各自按有效實驗數設定門檻。':'HV、IGD 各自校正。')+
       (!$('showTestBase').hidden?'目前已隱藏 Baseline。':'');
     $('testControls').hidden=false;
     if(initial)savePlot();
     return {group,mode:plan.mode,method:mode.selectedOptions[0].textContent,missing,included,
-      baseline:useBase?family.indexOf(base):-1,experiments:[...family,...shown.filter(e=>!included.has(e.id))]};
+      baseline:ordered.indexOf(base),experiments:[...ordered,...shown.filter(e=>!included.has(e.id))]};
   }
   async function render(selected,revision){
     clear('請從左側選擇至少兩個實驗。');
     const {group,mode,method,missing:unavailable,included,baseline,experiments}=configure(selected);
     if(unavailable){
-      $('testSummary').textContent='原校正範圍有 '+unavailable+' 個實驗已不在清單，請重新套用整組或左側勾選。';
+      $('testSummary').textContent='原檢定範圍有 '+unavailable+' 個實驗已不在清單，請重新套用整組或左側勾選。';
       return;
     }
     if(included.size<2){
-      $('testSummary').textContent='請展開「統計校正範圍」納入至少兩個實驗，或按「改用左側勾選」。';
+      $('testSummary').textContent='請展開「統計檢定範圍」納入至少兩個實驗，或按「改用左側勾選」。';
       return;
     }
     if(selected.length<2)return;
@@ -213,7 +219,7 @@ const experimentTests=(()=>{
         }));
         if(!current())return;
       }
-      const visible=selected.map(e=>experiments.indexOf(e));
+      const visible=baselineFirst(selected.map(e=>experiments.indexOf(e)),baseline);
       const metrics=['HV','IGD'].map(metric=>studentTest.matrix(items,metric,{mode,baseline}));
       const n=items.reduce((sum,e)=>sum+(e.included?e.runs.length:0),0);
       const missing=metrics.filter(m=>m.samples.some((s,i)=>s.n!==items[i].runs.length));

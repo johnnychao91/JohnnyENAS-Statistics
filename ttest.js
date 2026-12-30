@@ -49,9 +49,11 @@ const studentTest=(()=>{
     const p=probability(t2,df);
     return {p,d,effect,direction,reject:p<=alpha,df,degenerate:!df||!ss};
   }
+  const usesBaseline=mode=>mode==='baseline'||mode==='baseline_raw';
+  const unadjusted=mode=>mode==='none'||mode==='baseline_raw';
   // Each unordered hypothesis enters the family only once, before display filtering.
   function adjust(pairs,mode){
-    if(!['none','bonferroni','holm','baseline'].includes(mode))throw Error('未知的檢定模式。');
+    if(!unadjusted(mode)&&!['bonferroni','holm','baseline'].includes(mode))throw Error('未知的檢定模式。');
     const holm=mode==='holm'||mode==='baseline';
     if(holm)pairs.sort((a,b)=>a.p-b.p);
     let previous=0;
@@ -80,7 +82,7 @@ const studentTest=(()=>{
       pair.adjusted=null;
       rows[j][i]=pair;
       if(items[i].included!==false&&items[j].included!==false&&
-          (mode!=='baseline'||i===baseline||j===baseline))pairs.push(pair);
+          (!usesBaseline(mode)||i===baseline||j===baseline))pairs.push(pair);
       else pair.reject=null;
       if(pair.degenerate)degenerate++;
     }
@@ -92,5 +94,5 @@ const studentTest=(()=>{
     return {metric,samples,rows,alpha,count,compared:pairs.length,
       significant:pairs.filter(p=>p.reject).length,degenerate};
   }
-  return {sample,compare,matrix,adjust};
+  return {sample,compare,matrix,adjust,usesBaseline,unadjusted};
 })();
