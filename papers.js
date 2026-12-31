@@ -1,11 +1,12 @@
 'use strict';
 const paperLibrary=(()=>{
   const host=$('papers'),personalKey='johnny-papers-personal-v1';
-  const labels={list:'論文列表',analysis:'研究分析',stars:'我的最愛',answers:'我的答案'};
+  const labels={list:'論文列表',analysis:'研究分析',comparison:'實驗比較',stars:'我的最愛',answers:'我的答案'};
   const topics=paperTopics;
   const researchFields=['研究優先度','研究筆記','基準適合度','基準配對實驗','搬移實驗規劃'];
   const filters={q:'',versions:'',roles:'',tags:'',year:'',authors:'',venue:'',access:'',order:'desc',...topics.dimensions};
-  const defaults={tab:'list',onlyStars:false,...filters};
+  const defaults={tab:'list',onlyStars:false,...filters,...paperComparison.defaults};
+  let compareOnLoad=new URLSearchParams(location.search).get('compare')==='1';
   const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const wording=s=>s.replaceAll('支配','凌越');
   const norm=s=>wording(s.normalize('NFKC').toLowerCase().replace(/[\s‐–—\-_.,，、]/g,''));
@@ -30,7 +31,7 @@ const paperLibrary=(()=>{
   const promptLabel='生成 Codex 提問 Prompt';
   const snapshot=()=>({...view,selected:[...selected]});
   function valid(v){
-    return v&&Object.hasOwn(labels,v.tab)&&typeof v.onlyStars==='boolean'&&
+    return v&&paperComparison.valid(v)&&Object.hasOwn(labels,v.tab)&&typeof v.onlyStars==='boolean'&&
       Object.keys(filters).every(k=>typeof v[k]==='string'&&v[k].length<=400||Object.hasOwn(topics.dimensions,k)&&!Object.hasOwn(v,k))&&
       topics.orders.some(([order])=>order===v.order)&&Array.isArray(v.selected)&&v.selected.length<=5000&&v.selected.every(idOK)&&
       Object.keys(v).every(k=>k==='selected'||Object.hasOwn(defaults,k));
@@ -62,6 +63,7 @@ const paperLibrary=(()=>{
     const token=++revision;
     const saved=memory.get('papers',null);
     if(valid(saved)){const {selected:ids,...state}=saved;view={...defaults,...state};selected=new Set(ids)}
+    if(compareOnLoad){view.tab='comparison';compareOnLoad=false}
     loadPersonal();
     host.innerHTML='<section>正在載入 ENAS map 文獻…</section>';
     try{
@@ -107,17 +109,18 @@ const paperLibrary=(()=>{
   function layout(){
     clearTimeout(timer);
     const years=catalog.map(p=>p.year);
-    const answers=view.tab==='answers';
+    const answers=view.tab==='answers',comparison=view.tab==='comparison',standalone=answers||comparison;
     const online=paperReader.onlineLabel();
     host.innerHTML='<section class="pb-top"><div class="section-head"><div class="row"><h1>ENAS 論文庫</h1><span class="pb-badge">ENAS map</span><span class="pb-muted">'+Math.min(...years)+'–'+Math.max(...years)+' · 共 '+catalog.length+' 篇</span>'+(online?button('online',online,'class="primary"'):'')+button('library',paperReader.label())+'</div><div id="pbTabs" class="row"></div></div>'+
-      (answers?'':'<div class="pb-filters"><label class="pb-query">關鍵字<input type="search" id="pbQuery" maxlength="400" placeholder="搜尋方法、論文、作者、指標或摘要" value="'+e(view.q)+'"></label>'+
+      (standalone?'':'<div class="pb-filters"><label class="pb-query">關鍵字<input type="search" id="pbQuery" maxlength="400" placeholder="搜尋方法、論文、作者、指標或摘要" value="'+e(view.q)+'"></label>'+
         field('versions','ENAS map 版本','全部版本')+field('roles','收錄類別','全部文獻')+field('year','出版年份','全部年份')+
         field('venue','出處','所有出處')+select('access','資料狀態',[['','全部資料'],['read','可讀中英全文'],['pdf','建庫時有 PDF'],['meta','僅書目與摘記']])+button('reset','清除篩選')+'</div>')+
-      '</section><div id="pbGrid" '+(answers?'':'class="pb-grid"')+'><aside id="pbSide" '+(answers?'hidden':'')+'></aside><div id="pbMain"></div></div><div id="pbTray"></div>'+
+      '</section><div id="pbGrid" '+(standalone?'':'class="pb-grid"')+'><aside id="pbSide" '+(standalone?'hidden':'')+'></aside><div id="pbMain"></div></div><div id="pbTray"></div>'+
       '<dialog id="pbDialog" aria-labelledby="pbDialogTitle"></dialog>';
     $('pbDialog').onclose=resetDialog;
     tabs();
-    if(answers)answerPage();else results();
+    if(comparison)paperComparison.mount($('pbMain'),view,index,remember);
+    else if(answers)answerPage();else results();
     remember();
   }
   function test(p,words,skipTopic=false){
@@ -187,7 +190,7 @@ const paperLibrary=(()=>{
       topics.detail(p,view)+
       (mapFields.length?'<details><summary>方法與比較欄位</summary><dl>'+mapFields.map(([k,v])=>'<dt>'+e(k)+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl></details>':'')+
       (related.length?'<details><summary>關聯文獻（'+related.length+'）</summary><div class="row">'+related.map(q=>button('locate',e(q.name)+' · '+q.year,'data-id="'+q.id+'"')).join('')+'</div></details>':'')+
-      '<div class="row">'+button('one',promptLabel,'class="primary"')+button('cite','複製書目')+'</div>';
+      '<div class="row">'+(paperComparison.includes(p.id)?button('tab','查看實驗比較','data-tab="comparison"'):'')+button('one',promptLabel,'class="primary"')+button('cite','複製書目')+'</div>';
   }
   function tray(){
     const t=$('pbTray');
@@ -386,6 +389,7 @@ const paperLibrary=(()=>{
       case 'read':paperReader.open(p);break;
       case 'retry':show();break;
       case 'tab':
+        if(tab==='comparison')host.scrollIntoView({block:'start'});
         view.tab=tab;
         if(tab==='list'||tab==='stars')view.onlyStars=tab==='stars';
         layout();break;
