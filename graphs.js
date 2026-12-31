@@ -29,10 +29,10 @@ function statistics(curves,j){
   const isolated=avg.flatMap((v,i)=>finite(v)&&!finite(avg[i-1])&&!finite(avg[i+1])?[i]:[]);
   return {grid,avg,upper,lower,isolated,score:mean(curves.map(c=>c[j].filter(finite).at(-1)).filter(finite))};
 }
-function curveSeries(data,i){
+function curveSeries(data,i,mixed=false){
   const series=data.map(({e,name,color,stroke,runs})=>({id:e.id,name,color,stroke,...statistics(runs.map(r=>r.curve),i+1)}));
   const byName=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true});
-  if($('sort').value==='rank')series.sort((a,b)=>(i?a.score-b.score:b.score-a.score)||byName(a,b));
+  if(!mixed&&$('sort').value==='rank')series.sort((a,b)=>(i?a.score-b.score:b.score-a.score)||byName(a,b));
   if($('sort').value==='name')series.sort(byName);
   if(!$('band').checked)for(const s of series){delete s.lower;delete s.upper}
   return series;
@@ -43,7 +43,7 @@ function plotlyStroke(s,fallbackWidth){
   return {color:s.color,width:stroke?.custom?stroke.width*96/72:fallbackWidth,
     dash:dash[stroke?.type]||'solid'};
 }
-function convergence(data,traces,layout,model){
+function convergence(data,traces,layout,model,mixed=false){
   const mode=$('mssMode').value;
   let extra=0,missing=0;
   data=data.map(item=>({...item,runs:item.runs.map(run=>{
@@ -52,13 +52,13 @@ function convergence(data,traces,layout,model){
     if(item.e.mss[1]>item.e.mss[0]&&!run.mss_curve)missing++;
     return {...run,curve};
   })}));
-  const panels=[curveSeries(data,0),curveSeries(data,1)];
+  const panels=[curveSeries(data,0,mixed),curveSeries(data,1,mixed)];
   const caption=data.reduce((a,s)=>a+s.runs.length,0)+' runs · '+(runChoices.modes.get($('run').value)?.label||($('band').checked?'平均值 ± 1 個標準差':'平均值'))+
     (extra?' · MSS '+(mode==='gap'?'留白':'補回')+' '+extra.toLocaleString()+' 筆':'')+
     (missing&&mode!=='archive'?' · '+missing+' 個 run 沒有可補的 MSS 紀錄，沿用 Archive':'')+
     (data.some(s=>s.runs.some(r=>r.curve[1].filter(finite).length===1))?' · 僅有一次有效評估的結果以單點顯示':'');
   if(model){
-    Object.assign(model,{kind:'convergence',panels,ranked:$('sort').value==='rank'});
+    Object.assign(model,{kind:'convergence',panels,ranked:!mixed&&$('sort').value==='rank'});
     return caption;
   }
   const mobile=$('chart').clientWidth<760;
@@ -383,6 +383,11 @@ async function redraw({keepEditor=false}={}){
     return activePage==='evolution'?evolutionView.render(items,rev):experimentTests.render(items,rev);
   }
   const search=setup(items),refs=referenceStyles(),styles=styleRows(items,refs,keepEditor);
+  const searchSpace=cv&&$('curveSpace').value==='search';
+  $('searchProtocol').hidden=!searchSpace;
+  $('searchReference').textContent='';
+  $('searchBounds').replaceChildren();
+  $('run').title=$('run').title.replace(/最終(搜尋|驗證)分數/,searchSpace?'最終搜尋分數':'最終驗證分數');
   settingsTransfer.restorePanels();
   const keys=activePage==='validation'?valKeys[state.dimension]:search;
   const progress=$('progress'),feedback=$('feedback'),chart=$('chart');
@@ -399,16 +404,19 @@ async function redraw({keepEditor=false}={}){
   feedback.textContent='正在讀取圖表資料…';progress.hidden=false;progress.max=items.length+1;progress.value=0;
   try{
     const data=[],ds=prevDataset,run=$('run').value;
+    const searchRefs=searchSpace?await readJSON('references/'+ds+'/index.bin'):null;
+    if(rev!==state.revision)return;
     let mpl=$('engine').value==='mpl';
     const library=(mpl?figures.ready():loadLibrary()).then(()=>null,err=>err);
     for(let i=0;i<styles.length;i+=6){
       await Promise.all(styles.slice(i,i+6).map(async (item,j)=>{
         const e=item.e;
-        const records=await readJSON(experimentFile(e,'plots/'+ds+'/'+e.id+'.bin'));
+        const info=searchSpace?await searchCurves.load(ds,e,searchRefs):null;
+        const records=info?info.records:await readJSON(experimentFile(e,'plots/'+ds+'/'+e.id+'.bin'));
         const runs=runChoices.select(records,runSet(e),run).filter(r=>!cv||r.curve);
         // Decorate only the plotted label, never the saved experiment name.
         const name=item.name+(run!=='all'&&runs.length?' · #'+runs[0].position:'');
-        data[i+j]={...item,name,runs,drawn:0};
+        data[i+j]={...item,name,runs,info,drawn:0};
         if(rev===state.revision)progress.value++;
       }));
       if(rev!==state.revision)return;
@@ -436,14 +444,18 @@ async function redraw({keepEditor=false}={}){
       if(rev!==state.revision)return;
     }
     const shown=data.filter(item=>item.runs.length);
-    const missingRun=scoreMode?'勾選的 seed 沒有有效的最終驗證 '+(scoreMode.column===1?'HV':'IGD')+' 分數。':
-      cv?'勾選的實驗沒有可核對的 HV／IGD。':'沒有所選位置的 run。';
+    const reasons=new Set(data.filter(item=>!item.runs.length).map(item=>item.info?.reason||
+      (scoreMode?'勾選的 seed 沒有有效的最終'+(searchSpace?'搜尋':'驗證')+' '+(scoreMode.column===1?'HV':'IGD')+' 分數。':
+      cv?'所選 run 沒有可核對的 HV／IGD。':'沒有所選位置的 run。')));
+    const missingRun=[...reasons].join(' ');
     if(!shown.length&&!referenceData.lines.length)throw Error(referenceData.warnings.join('。')||missingRun);
     const traces=[],layout={title:{text:ds+' · '+(cv?'HV / IGD':$('front').selectedOptions[0].textContent+(history?' + 所有評估架構':'')),font:{size:16},x:.5},
       margin:{t:62,r:25,l:70,b:60},hovermode:'closest',font:{family:'Segoe UI, Microsoft JhengHei, sans-serif',color:'#183c38',size:12},
       showlegend:$('legend').checked,legend:$('chart').clientWidth<750?{orientation:'h',y:-.25}:{x:1.025,y:1,font:{size:12}}};
-    const model=mpl?{ds,legend:$('legend').checked,all:run==='all'}:null;
-    const caption=cv?convergence(shown,traces,layout,model):fronts(shown,keys,traces,layout,referenceData.lines,model,history);
+    const mixed=searchSpace&&searchCurves.describe(shown);
+    if(searchSpace)layout.title.text+=' · 搜尋空間';
+    const model=mpl?{ds,legend:$('legend').checked,all:run==='all',searchSpace}:null;
+    const caption=cv?convergence(shown,traces,layout,model,mixed):fronts(shown,keys,traces,layout,referenceData.lines,model,history);
     if(mpl){
       if(!cv){
         model.entries=referenceData.legend.map(item=>({...item,reference:true}));
@@ -478,7 +490,8 @@ async function redraw({keepEditor=false}={}){
     if(layout.meta?.styledParallel)feedback.textContent+='自訂線條時，請勾選「固定指標與順序」並用箭頭移動座標軸。';
     if(referenceData.warnings.length)feedback.textContent+=referenceData.warnings.join('。');
     if(unavailable)feedback.textContent+=unavailable+' 個 run 的歷程讀取失敗，請重新繪製。';
-    $('caption').textContent=caption;$('download').disabled=false;
+    if(mixed&&$('sort').value==='rank')feedback.textContent+='不同搜尋空間不做總排名，圖例依勾選順序顯示。';
+    $('caption').textContent=(searchSpace?'搜尋空間 · ':'')+caption;$('download').disabled=false;
   }catch(e){if(rev===state.revision)feedback.textContent=e.message}
   finally{if(rev===state.revision)progress.hidden=true}
 }

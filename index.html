@@ -12,14 +12,15 @@
 <link rel="stylesheet" href="./paper-reader.css?v=online1">
 <script src="./paper-online.js?v=1" defer></script>
 <script src="./katex.min.js?v=0.19.4" defer></script>
-<script src="./app.js?v=papers2" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=evolution2" defer></script>
+<script src="./app.js?v=spaces1" defer></script><script src="./runs.js?v=median1" defer></script><script src="./references.js?v=evolution2" defer></script>
 <script src="./front-frame.js?v=drag1" defer></script><script src="./drag-preview.js?v=drag1" defer></script>
-<script src="./plots.js?v=groups6" defer></script><script src="./figure.js?v=overlay1" defer></script><script src="./evaluations.js?v=pack1" defer></script><script src="./graphs.js?v=pack1" defer></script>
+<script src="./plots.js?v=spaces1" defer></script><script src="./figure.js?v=spaces1" defer></script><script src="./evaluations.js?v=pack1" defer></script>
+<script src="./search-curves.js?v=spaces1" defer></script><script src="./graphs.js?v=spaces1" defer></script>
 <script src="./ttest.js?v=baseline1" defer></script><script src="./tests.js?v=baseline1" defer></script>
 <script src="./simulation.js?v=es1" defer></script><script src="./simulation-view.js?v=es2" defer></script>
 <script src="./evolution.js?v=1" defer></script><script src="./evolution-view.js?v=pack1" defer></script>
 <script src="./paper-io.js?v=2" defer></script><script src="./paper-charts.js?v=1" defer></script><script src="./paper-topics.js?v=1" defer></script><script src="./paper-reader.js?v=online1" defer></script><script src="./paper-comparison.js?v=2" defer></script><script src="./papers.js?v=results2" defer></script>
-<script src="./settings.js?v=testScope1" defer></script>
+<script src="./settings.js?v=spaces1" defer></script>
 </head><body>
 <div id="gate">
   <form id="entry">
@@ -228,6 +229,9 @@
 <section class="row topbar">
   <button id="toggle" aria-expanded="true" aria-controls="sidebar">實驗清單</button>
   <label class="inline">資料集<select id="dataset"><option>NAS101</option><option>NAS201-C10</option><option>NAS201-C100</option><option>NAS201-IN16</option></select></label>
+  <label id="spaceControl" class="inline" hidden>空間<select id="curveSpace">
+    <option value="validation">驗證空間</option><option value="search">搜尋空間</option>
+  </select></label>
   <span id="counter"></span><button id="redraw">重新繪製</button>
 </section>
 <div id="workspace">
@@ -374,6 +378,15 @@
     <label class="inline"><input id="legend" type="checkbox" checked>顯示圖例</label>
     <label class="inline" id="historyControl" hidden title="在目前的 Front 下方疊加所有評估點，包含重複架構。"><input id="allArchitectures" type="checkbox">顯示所有架構</label>
     <label id="order" class="inline">圖例排序<select id="sort"><option value="rank">依最終分數</option><option value="name">依名稱</option><option value="none">依勾選順序</option></select></label>
+    <div id="searchProtocol" hidden style="flex-basis:100%">
+      <div id="searchReference"></div>
+      <details><summary>搜尋空間計算方式</summary>
+        <p>每代使用菁英 Archive 保存的目標向量，各軸皆取最小值。相同資料集、指標來源與目標組合共用本次匯出的固定範圍，涵蓋所有 seed 的歷代菁英、MSS 保留族群與參考 Front。各軸線性縮放至 0–1，常數軸記為 0。極端分數會壓縮其餘分數的差異。</p>
+        <p>HV 越大越好，參考點每一維皆為 1.05。IGD 越小越好，依實際 seed 配對同來源與目標組合的 batch 2 搜尋 Front，取其各點到當代集合最近點的歐氏距離平均。參考清單的 seed 數代表可用範圍，圖中只統計勾選的 run。</p>
+        <p>best、median、worst 依搜尋空間的最終分數選取。切換空間時，同一實驗可能選到不同的 run。</p>
+        <div id="searchBounds"></div>
+      </details>
+    </div>
   </div>
   <div class="row" id="frontControls">
     <select id="front" aria-label="Front 來源"><option value="archive">菁英 archive</option><option value="last_gen">Last gen 的 1st front</option></select>

@@ -304,6 +304,8 @@ async function startPlot(prev){
   if(tracing)evolutionView.clear('載入 '+ds+' 實驗清單…');
   if(testing)experimentTests.clear('載入 '+ds+' 實驗清單…');
   const cv=activePage==='convergence',val=activePage==='validation';
+  $('spaceControl').hidden=!cv;
+  $('curveSpace').disabled=true;
   $('title').textContent=val?'驗證 Front':cv?'HV／IGD 收斂曲線':'搜尋 Front';
   $('frontControls').hidden=$('only').hidden=cv;$('valAxes').hidden=$('ref').hidden=!val;
   $('historyControl').hidden=!(val||activePage==='search');
@@ -324,7 +326,7 @@ async function startPlot(prev){
     if(tracing)evolutionView.clear($('feedback').textContent);
     throw e;
   }
-  finally{if(request===state.revision){$('workspace').inert=false;$('redraw').disabled=false}}
+  finally{if(request===state.revision){$('workspace').inert=false;$('redraw').disabled=false;$('curveSpace').disabled=false}}
   if(request!==state.revision||activePage==='correlation')return;
   state.index=index;
   const changed=prevDataset!==ds;prevDataset=ds;
@@ -527,6 +529,7 @@ $('reset').onclick=()=>{
   memory.set('colors',colors);memory.set('names',names);list();redraw();
 };
 $('engine').onchange=$('controls').onchange=$('frontControls').onchange=()=>redraw();
+$('curveSpace').onchange=()=>{saveView();redraw()};
 $('redraw').onclick=()=>{
   if(prevDataset!==$('dataset').value)return startPlot(activePage).catch(e=>message(e.message));
   redraw();
@@ -538,7 +541,8 @@ new ResizeObserver(()=>{
 }).observe($('chart'));
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('view').requestFullscreen();
 $('download').onclick=async()=>{
-  const file=[$('group').value||'JohnnyENAS',prevDataset,activePage,activePage==='validation'?state.dimension:'', 'run'+$('run').value].filter(x=>x!=='').join('_');
+  const space=activePage==='convergence'&&$('curveSpace').value==='search'?'search':'';
+  const file=[$('group').value||'JohnnyENAS',prevDataset,activePage,space,activePage==='validation'?state.dimension:'', 'run'+$('run').value].filter(x=>x!=='').join('_');
   const format=$('format').value.toLowerCase();
   try {
     if(!$('mplPane').hidden)await figures.download(file,format);

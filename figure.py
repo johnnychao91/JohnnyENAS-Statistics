@@ -37,7 +37,7 @@ def convergence(p, width, height):
                             wspace=max(.23, 190/width))
     legends = []
     for i, (ax, metric, entries) in enumerate(zip(axes, ("HV", "IGD"), p["panels"])):
-        ax.set(title=title(p["ds"]), xlabel="#Evals", ylabel=metric)
+        ax.set(title=title(p["ds"]) + (" · Search space" if p.get("searchSpace") else ""), xlabel="#Evals", ylabel=metric)
         ax.grid(True, linestyle="--", alpha=.5)
         ax.tick_params(labelbottom=True, labelsize=9 if width < 1150 else 10)
         ax.locator_params(axis="x", nbins=max(3, min(10, int(ax.get_position().width * width / 64))))

@@ -92,6 +92,7 @@ const settingsTransfer=(()=>{
     const {view,preferences,panels,chart}=doc;
     // Older exports only contained archive curves. Preserve their original view.
     if(object(view)&&!Object.hasOwn(view,'mssMode'))view.mssMode='archive';
+    if(object(view)&&!Object.hasOwn(view,'curveSpace'))view.curveSpace='validation';
     if(object(view)&&!Object.hasOwn(view,'testValue'))view.testValue='adjusted';
     if(object(view)&&!Object.hasOwn(view,'allArchitectures'))view.allArchitectures=false;
     if(!object(view)||!['#validation','#search','#convergence','#tests','#evolution','#correlation','#simulation','#papers'].includes(view.page)||
