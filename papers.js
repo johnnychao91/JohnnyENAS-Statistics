@@ -6,7 +6,7 @@ const paperLibrary=(()=>{
   const researchFields=['研究優先度','研究筆記','基準適合度','基準配對實驗','搬移實驗規劃'];
   const filters={q:'',versions:'',roles:'',tags:'',year:'',authors:'',venue:'',access:'',order:'desc',...topics.dimensions};
   const defaults={tab:'list',onlyStars:false,...filters,...paperComparison.defaults};
-  let compareOnLoad=new URLSearchParams(location.search).get('compare')==='1';
+  let compareOnLoad=new URLSearchParams(location.search).get('compare');
   const e=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const wording=s=>s.replaceAll('支配','凌越');
   const norm=s=>wording(s.normalize('NFKC').toLowerCase().replace(/[\s‐–—\-_.,，、]/g,''));
@@ -63,7 +63,8 @@ const paperLibrary=(()=>{
     const token=++revision;
     const saved=memory.get('papers',null);
     if(valid(saved)){const {selected:ids,...state}=saved;view={...defaults,...state};selected=new Set(ids)}
-    if(compareOnLoad){view.tab='comparison';compareOnLoad=false}
+    if(compareOnLoad==='best')Object.assign(view,{variant:'best',benchmark:'all'});
+    if(compareOnLoad==='1'||compareOnLoad==='best'){view.tab='comparison';compareOnLoad=null}
     loadPersonal();
     host.innerHTML='<section>正在載入 ENAS map 文獻…</section>';
     try{
