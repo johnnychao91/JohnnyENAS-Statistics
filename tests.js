@@ -161,11 +161,18 @@ const experimentTests=(()=>{
     $('testScopeCount').textContent=family.length+' 個實驗 · 矩陣顯示 '+shown.length+' 個';
     $('testUseGroup').disabled=!group;
     function replace(ids){
+      state.updatedGroups?.delete(group);
       scope.ids=ids;
       if(!ids.includes(scope.baseline))scope.baseline='';
       redraw();
     }
-    $('testUseGroup').onclick=()=>replace(candidates.map(e=>e.id));
+    $('testUseGroup').onclick=()=>{
+      if(shown.length<2){
+        for(const e of candidates)pick(e,true);
+        list();
+      }
+      replace(candidates.map(e=>e.id));
+    };
     $('testUseShown').onclick=()=>replace(shown.map(e=>e.id));
     const choices=$('testScopeList'),focused=document.activeElement;
     const restore=choices.contains(focused)?focused.value:null;
@@ -177,7 +184,8 @@ const experimentTests=(()=>{
       row.append(box,option(e));return row;
     }));
     if(restore)Array.from(choices.querySelectorAll('input')).find(b=>b.value===restore)?.focus({preventScroll:true});
-    $('testHint').textContent='左側只切換矩陣顯示。'+(useBase?'僅判定與 Baseline 的比較。':'判定範圍內的所有配對。')+
+    $('testHint').textContent=(state.updatedGroups?.has(group)?'已依最新群組更新檢定範圍。':'')+
+      '左側只切換矩陣顯示。'+(useBase?'僅判定與 Baseline 的比較。':'判定範圍內的所有配對。')+
       (studentTest.unadjusted(plan.mode)?'以原始 p ≤ 0.05 判定，未做多重比較校正。':
         plan.mode==='legacy'?'舊版以原始 p 值判定，HV、IGD 各自按有效實驗數設定門檻。':'HV、IGD 各自校正。')+
       (!$('showTestBase').hidden?'目前已隱藏 Baseline。':'');

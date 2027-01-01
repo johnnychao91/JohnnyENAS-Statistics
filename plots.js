@@ -242,6 +242,44 @@ function savePlot(){
   state.datasets[ds]=currentPlot();
   memory.set('plot/'+ds,state.datasets[ds]);
 }
+// A winning interval may change while its method and group stay the same.
+// Reconcile every saved group on load, including ones opened later in the picker.
+function reconcileResultGroups(items,saved){
+  const updated=new Set(),byId=new Map(items.map(e=>[e.id,e]));
+  const scopes=new Map((saved.testPlan?.scopes??[]).map(s=>[s.group,s]));
+  for(const group of new Set([...scopes.keys(),saved.group])){
+    const match=/^(?:101|201-(?:C10|C100|IN16))_LW_(PS|ES)_(?:全開|(?:最佳|中位|最差)(?:HV|IGD))$/.exec(group);
+    if(!match)continue;
+    const current=items.filter(e=>e.groups.includes(group));
+    if(!current.length)continue;
+    const ids=new Set(current.map(e=>e.id)),scope=scopes.get(group);
+    const method=e=>{
+      if(!e)return;
+      const ps=match[1]==='PS',range=ps?(e.ps??e.bp):e.es;
+      if(!range?.some(Boolean))return 'control';
+      return ps?(e.ps_mode??'BP'):e.es_mode;
+    };
+    const replacements=new Map(current.map(e=>[method(e),e.id]));
+    const resolve=id=>ids.has(id)?id:replacements.get(method(byId.get(id)));
+    const stale=list=>list?.some(id=>!ids.has(id));
+    const migrate=list=>list.length===ids.size?[...ids]:[...new Set(list.map(resolve).filter(Boolean))];
+    const changed=stale(scope?.ids);
+    if(changed){
+      scope.ids=migrate(scope.ids);
+      const base=resolve(scope.baseline);
+      scope.baseline=scope.ids.includes(base)?base:'';
+      updated.add(group);
+    }
+    if(group!==saved.group||!Array.isArray(saved.picks))continue;
+    if(stale(saved.picks)){
+      saved.picks=migrate(saved.picks);
+      updated.add(group);
+    }
+    // An older page may already have dropped all but the baseline on save.
+    if(changed&&saved.picks.length<2&&scope.ids.length>=2)saved.picks=scope.ids.slice();
+  }
+  return updated;
+}
 function restorePlot(items,saved){
   const groups=sorted(items.flatMap(e=>e.groups));
   // Retain selections from the original BP group after its rename in the console.
@@ -274,16 +312,7 @@ function restorePlot(items,saved){
   const initial=items.filter(e=>e.groups.includes($('group').value));
   const defaults=initial.length?initial:items.slice(0,4);
   const ids=new Set((state.group?initial:items).map(e=>e.id));
-  // Follow a replaced cohort only for full-group selections. Never widen a custom test.
-  if (fullGroup.test(state.group)||/_(?:最佳|中位|最差)(?:HV|IGD)$/.test(state.group)){
-    const replaced=old=>Array.isArray(old)&&old.length===ids.size&&old.some(id=>!ids.has(id));
-    if(replaced(saved.picks))saved.picks=[...ids];
-    const scope=saved.testPlan?.scopes?.find(s=>s.group===state.group);
-    if(replaced(scope?.ids)){
-      scope.ids=[...ids];
-      if(!ids.has(scope.baseline))scope.baseline='';
-    }
-  }
+  state.updatedGroups=reconcileResultGroups(items,saved);
   state.picks=new Set(Array.isArray(saved.picks)?saved.picks.filter(id=>ids.has(id)):
     defaults.sort((a,b)=>titleOf(a).localeCompare(titleOf(b))).map(e=>e.id));
   state.runs={};
@@ -336,7 +365,10 @@ async function startPlot(prev){
   state.index=index;
   const changed=prevDataset!==ds;prevDataset=ds;
   const saved=state.datasets[ds]??=memory.get('plot/'+ds,{});
-  if(changed)restorePlot(index.experiments,saved);
+  if(changed){
+    restorePlot(index.experiments,saved);
+    if(state.updatedGroups.size)memory.set('plot/'+ds,saved);
+  }
   if(tracing)evolutionView.restore(saved.evolution);
   if(!testing&&!tracing&&(changed||prev!==activePage)){
     const run=saved[activePage];
