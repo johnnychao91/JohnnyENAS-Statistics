@@ -109,13 +109,18 @@ const evolutionView=(()=>{
     }
     return t;
   }
-  function matrix(head,labels,rows,max,color){
+  // Switch text at the contrast crossover for each scale on a white background.
+  const edgeScale={rgb:'var(--ev-blue)',whiteAt:.81},opScale={rgb:'172,72,13',whiteAt:.875};
+  function heat(cell,fraction,scale){
+    cell.style.backgroundColor='rgba('+scale.rgb+','+(.035+.965*fraction)+')';
+    cell.style.color=fraction>=scale.whiteAt?'white':'black';
+  }
+  function matrix(head,labels,rows,max,scale){
     const t=table(['',...head],rows.map((r,i)=>[labels[i],...r]));
     t.className='ev-matrix';
     rows.forEach((r,i)=>r.forEach((value,j)=>{
       const fraction=value/max,cell=t.rows[i+1].cells[j+1];
-      cell.style.backgroundColor='rgba('+color+','+(.035+.965*fraction)+')';
-      if(fraction>=.59)cell.style.color='white';
+      heat(cell,fraction,scale);
       cell.title=labels[i]+' → '+head[j]+' · '+pct(fraction*100);
     }));
     return t;
@@ -123,7 +128,7 @@ const evolutionView=(()=>{
   function adjacency(edges,max){
     const nodes=Array.from({length:data.nodes},(_,i)=>i),m=nodes.map(()=>nodes.map(()=>0));
     for(const {i,src,dst} of data.pairs)m[src][dst]=edges[i];
-    const t=matrix(nodes,nodes,m,max,'22,95,138');
+    const t=matrix(nodes,nodes,m,max,edgeScale);
     t.rows[0].cells[0].textContent='↘';t.setAttribute('aria-label','列為來源節點，欄為目的節點');
     return t;
   }
@@ -209,19 +214,27 @@ const evolutionView=(()=>{
   function range(){
     const {size,edges,ops}=data.counts(prefs.start,prefs.end);
     $('evMetricBox').hidden=true;
-    $('evInfo').textContent='起點與終點都計入，顏色越深表示出現次數越多。'+(data.nas101?'':'NAS201 只將非 none 的操作計入連線。');
+    $('evInfo').textContent='起點與終點都計入。藍色越深、橫條越長，代表該邊的選取率越高。橘色越深，代表該操作越常出現。'+(data.nas101?'':'NAS201 只將非 none 的操作計入連線。');
     $('evGraphTitle').textContent='各邊選取次數';
     $('evGraph').replaceChildren(adjacency(edges,size));
     $('evOpTitle').textContent='各位置操作次數';
-    $('evOps').replaceChildren(matrix(data.positions,data.ops,ops,size,'172,72,13'));
+    $('evOps').replaceChildren(matrix(data.positions,data.ops,ops,size,opScale));
     $('evEdgeTitle').textContent='邊選取統計';
-    $('evEdges').replaceChildren(table(['邊','選取次數','選取率','區間筆數'],
-      data.display.map(({label,i})=>[label,format(edges[i]),pct(edges[i]/size*100),format(size)])));
+    const t=table(['邊','選取次數','選取率','區間筆數'],
+      data.display.map(({label,i})=>[label,format(edges[i]),pct(edges[i]/size*100),format(size)]));
+    t.className='ev-rates';
+    data.display.forEach(({i},row)=>{
+      const fraction=edges[i]/size,cells=t.tBodies[0].rows[row].cells;
+      cells[1].style.setProperty('--share',fraction*100+'%');
+      heat(cells[2],fraction,edgeScale);
+    });
+    $('evEdges').replaceChildren(t);
   }
   function draw(){
     if(!data)return;
     const {number,start,end,range:multi}=prefs,n=records(),r=data.rows[number-1];
     $('evRange').setAttribute('aria-pressed',multi);$('evSingle').setAttribute('aria-pressed',!multi);
+    $('evRateLegend').hidden=!multi;
     $('evOneTools').hidden=$('evCursor').hidden=multi;
     $('evRangeTools').hidden=$('evLeft').hidden=$('evRight').hidden=!multi;
     $('evNumber').value=$('evCursor').value=number;

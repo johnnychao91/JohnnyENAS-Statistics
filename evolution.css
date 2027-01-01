@@ -1,4 +1,4 @@
-#evolution{min-width:0;container-type:inline-size;font-variant-numeric:tabular-nums}
+#evolution{min-width:0;container-type:inline-size;font-variant-numeric:tabular-nums;--ev-blue:22,95,138}
 #evolution h2{margin:20px 0 9px;font-size:16px}
 #evolution .section-head{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px}
 #evolution .ev-pickers{align-items:flex-end;margin:12px 0 8px;gap:10px}
@@ -36,8 +36,15 @@
 #evolution th{color:#204940;font-weight:600;background:#f3f8f6}
 #evGraph td,#evGraph th{padding:6px 0}
 #evOps th:first-child{width:20%}
+.ev-edge-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;margin:20px 0 9px}
+#evolution #evEdgeTitle{margin:0}
+#evRateLegend{display:flex;align-items:center;gap:6px;font-size:12px;color:#355a65}
+#evRateLegend span{width:clamp(60px,12cqw,140px);height:10px;border-radius:2px;background:linear-gradient(to right,rgba(var(--ev-blue),.035),rgb(var(--ev-blue)))}
 #evEdges tr:nth-child(even){background:#fafcfb}
 #evEdges table{table-layout:auto}
+#evEdges .ev-rates tr{background:white}
+#evEdges .ev-rates td:first-of-type{background:linear-gradient(to right,#cce6f6 var(--share),transparent var(--share))}
+#evEdges .ev-rates td:nth-of-type(2){font-weight:600}
 @container (max-width:850px){
  #evolution .ev-figures{grid-template-columns:1fr;gap:0}
 }

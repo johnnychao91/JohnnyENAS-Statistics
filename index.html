@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="./style.css?v=testScope1"><link rel="stylesheet" href="./correlation.css">
 <script src="./vault.js?v=pack1" defer></script><script src="./correlation.js?v=prefs1" defer></script>
 <link rel="stylesheet" href="./simulation.css?v=es1">
-<link rel="stylesheet" href="./evolution.css?v=1">
+<link rel="stylesheet" href="./evolution.css?v=edge-rate1">
 <link rel="stylesheet" href="./papers.css?v=results2">
 <link rel="stylesheet" href="./paper-reader.css?v=online1">
 <script src="./paper-online.js?v=1" defer></script>
@@ -18,7 +18,7 @@
 <script src="./search-curves.js?v=seeds1" defer></script><script src="./graphs.js?v=seeds1" defer></script>
 <script src="./ttest.js?v=baseline1" defer></script><script src="./tests.js?v=groups2" defer></script>
 <script src="./simulation.js?v=es1" defer></script><script src="./simulation-view.js?v=es2" defer></script>
-<script src="./evolution.js?v=1" defer></script><script src="./evolution-view.js?v=seeds1" defer></script>
+<script src="./evolution.js?v=1" defer></script><script src="./evolution-view.js?v=edge-rate1" defer></script>
 <script src="./paper-io.js?v=2" defer></script><script src="./paper-charts.js?v=1" defer></script><script src="./paper-topics.js?v=1" defer></script><script src="./paper-reader.js?v=online1" defer></script><script src="./paper-comparison.js?v=2" defer></script><script src="./papers.js?v=results2" defer></script>
 <script src="./settings.js?v=spaces1" defer></script>
 </head><body>
@@ -309,7 +309,11 @@
       <div><h2 id="evGraphTitle"></h2><div id="evGraph"></div></div>
       <div><h2 id="evOpTitle"></h2><div id="evOps"></div></div>
     </div>
-    <h2 id="evEdgeTitle"></h2><div id="evEdges"></div>
+    <div class="ev-edge-head">
+      <h2 id="evEdgeTitle"></h2>
+      <div id="evRateLegend" hidden>選取率　0% <span aria-hidden="true"></span> 100%</div>
+    </div>
+    <div id="evEdges"></div>
   </div>
 </section>
 <div id="tests" hidden>
