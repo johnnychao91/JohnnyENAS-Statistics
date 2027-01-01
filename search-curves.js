@@ -11,7 +11,8 @@ const searchCurves=(()=>{
     if(!r||entry.runs.length!==e.seeds.length)return missing;
     const records=[];
     for(const [id,seed,x,mx,hv,igd] of entry.runs){
-      if(id!==records.length||e.seeds[id]!==seed||!(r.counts[r.seeds.indexOf(seed)]>0))
+      const archSeed=e.extensions?.length?seedBlocks.locate(e,records.length).archSeed:seed;
+      if(id!==records.length||e.seeds[id]!==seed||!(r.counts[r.seeds.indexOf(archSeed)]>0))
         return {records:[],reason:'實驗與參考 Front 的 seed 無法配對，請更新搜尋曲線。'};
       const n=x.length;
       if(!n||![hv,igd].every(a=>a.length===n+mx.length&&a.every(Number.isFinite)))return missing;
@@ -23,7 +24,22 @@ const searchCurves=(()=>{
   }
   async function load(ds,e,refs){
     const chunk=await readJSON('search-curves/'+ds+'/'+e.id[0]+'.bin');
-    return decode(e,chunk[e.id],refs);
+    const entry=chunk[e.id];
+    if(!entry||!e.extensions?.length)return decode(e,entry,refs);
+    const [base,...extra]=seedBlocks.split(e);
+    const runs=entry.runs.slice();
+    if(runs.length!==base.seeds.length)throw Error('搜尋曲線與原實驗的 run 數不符。');
+    for(const b of extra){
+      const part=await readJSON(experimentFile(b,'plots/'+ds+'/'+b.id+'-search.bin'));
+      if(part.file!==entry.file||!equal(part.low,entry.low)||!equal(part.high,entry.high)||
+         !equal(part.axes,entry.axes)||!equal(part.archSeeds,b.archSeeds)||part.runs.length!==b.seeds.length)
+        throw Error('補跑的搜尋曲線與原實驗尺度或參考 Front 不符。');
+      for(const [i,[local,...values]] of part.runs.entries()){
+        if(local!==i)throw Error('補跑的搜尋曲線順序不符。');
+        runs.push([b.start+i,...values]);
+      }
+    }
+    return decode(e,{...entry,runs},refs);
   }
   function describe(shown){
     let legacy=0;

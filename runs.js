@@ -1,4 +1,34 @@
 'use strict';
+// Physical files retain local run IDs. The picker uses positions across all blocks.
+const seedBlocks=(()=>{
+  function split(e){
+    const extra=e.extensions??[];
+    let offset=e.seeds.length-extra.reduce((n,b)=>n+b.archSeeds.length,0);
+    if(offset<=0)throw Error('缺少原實驗的 run。');
+    const blocks=[{...e,seeds:e.seeds.slice(0,offset),start:0}];
+    for(const b of extra){
+      blocks.push({...e,...b,start:offset,seeds:e.seeds.slice(offset,offset+b.archSeeds.length)});
+      offset+=b.archSeeds.length;
+    }
+    return blocks;
+  }
+  function locate(e,pos){
+    const block=split(e).find(b=>pos>=b.start&&pos<b.start+b.seeds.length);
+    if(!block)throw Error('找不到對應的 run。');
+    const local=pos-block.start;
+    return {block,local,archSeed:block.archSeeds?.[local]??e.seeds[pos]};
+  }
+  async function records(ds,e){
+    const parts=await Promise.all(split(e).map(async b=>{
+      const rows=await readJSON(experimentFile(b,'plots/'+ds+'/'+b.id+'.bin'));
+      if(rows.length!==b.seeds.length||rows.some((r,i)=>r.seed!==b.seeds[i]))
+        throw Error('實驗清單與繪圖資料的 seed 不一致，請重新整理。');
+      return rows;
+    }));
+    return parts.flat();
+  }
+  return {split,locate,records};
+})();
 // Positions always refer to the full run list, even when only some seeds are checked.
 const runChoices=(()=>{
   const modes=new Map([

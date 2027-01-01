@@ -52,10 +52,11 @@ const evaluationHistory=(()=>{
     for(let i=0;i<jobs.length;i+=6){
       if(rev!==state.revision)return;
       await Promise.all(jobs.slice(i,i+6).map(async({e,run})=>{
-        const prefix=experimentFile(e,'evaluations/'+ds+'/');
+        const {block}=seedBlocks.locate(e,run.physicalPosition??run.position);
+        const prefix=experimentFile(block,'evaluations/'+ds+'/');
         const table=prefix+'table-'+(ds==='NAS101'?0:run.seed)+'.bin';
         try{
-          const [shared,values]=await Promise.all([binary(table),binary(prefix+e.id+'-'+run.id+'.bin')]);
+          const [shared,values]=await Promise.all([binary(table),binary(prefix+block.id+'-'+run.id+'.bin')]);
           if(rev===state.revision)run.history=project(shared,values,ds,e.axes,run,keys,val);
         }catch(error){failed++;console.warn('評估歷程讀取失敗',e.id,run.position,error)}
         if(rev===state.revision)progress.value++;

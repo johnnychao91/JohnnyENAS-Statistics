@@ -35,7 +35,7 @@ const evolutionView=(()=>{
     if(!e)return;
     $('evExperiment').value=prefs.id=e.id;
     const runs=e.seeds.flatMap((seed,i)=>runSet(e).has(i)?[i]:[]);
-    for(const i of runs)$('evRun').add(new Option('Run #'+i+' · seed '+e.seeds[i],i));
+    for(const i of runs)$('evRun').add(new Option('Run #'+listedPosition(e,i)+' · seed '+e.seeds[i],i));
     const pos=runs.find(i=>e.seeds[i]===prefs.seed)??runs[0];
     if(pos==null)return;
     $('evRun').value=String(pos);prefs.seed=e.seeds[pos];
@@ -44,15 +44,16 @@ const evolutionView=(()=>{
   async function render(items,rev){
     const choice=selection(items), ds=prevDataset;
     if(!choice){clear('從左側實驗清單勾選實驗與 seed。');return}
-    const {e,pos}=choice,path=experimentFile(e,'evolution/'+ds+'/'+e.id+'.bin');
+    const {e,pos}=choice,{block,local}=seedBlocks.locate(e,pos);
+    const path=experimentFile(block,'evolution/'+ds+'/'+block.id+'.bin');
     if(data&&loaded?.path===path&&data.seed===prefs.seed){draw();return}
-    clear('載入 '+ds+' · '+e.algorithm+' · Run #'+pos+'…');
+    clear('載入 '+ds+' · '+e.algorithm+' · Run #'+listedPosition(e,pos)+'…');
     const current=request;
     try{
       const pack=loaded?.path===path?loaded.pack:await (await decompress(path,secret)).json();
       if(current!==request||rev!==state.revision||activePage!=='evolution')return;
       loaded={path,pack};
-      base={...evolutionData.unpack(pack,ds,e,pos),seed:prefs.seed};
+      base={...evolutionData.unpack(pack,ds,block,local),seed:prefs.seed};
       display(base);
     }catch(err){
       if(current===request&&rev===state.revision){

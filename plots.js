@@ -41,6 +41,11 @@ function groupPositions(e){
   const seeds=e.groupSeeds?.[$('group').value];
   return e.seeds.flatMap((seed,i)=>!seeds||seeds.includes(seed)?[i]:[]);
 }
+// A 31-run control can contribute six original and six supplemental runs.
+// Keep stored positions stable, but align the visible list with the other methods.
+function listedPosition(e,i){
+  return e.extensions?.length&&e.groupSeeds?.[$('group').value]?groupPositions(e).indexOf(i):i;
+}
 function runSet(e){return state.runs[e.id]??=new Set(groupPositions(e))}
 function pick(e,on){
   if(on){state.picks.add(e.id);if(!runSet(e).size)delete state.runs[e.id]}
@@ -93,7 +98,7 @@ function list(){
           if(!runChoices.modes.has($('run').value))$('run').value='all';
           redraw();
         };
-        item.append(c,'#'+i+' · '+seed);return item;
+        item.append(c,'#'+listedPosition(e,i)+' · '+seed);return item;
       }));
     }
     info.ontoggle=()=>{if(info.open)seeds()};
@@ -473,7 +478,7 @@ function setup(items){
   $('front').options[1].disabled=!items.some(e=>e.last);
   if($('front').options[1].disabled)$('front').value='archive';
   const refs=activeReferences();
-  const positions=new Set(items.concat(refs).flatMap(groupPositions)),run=$('run');
+  const positions=new Set(items.concat(refs).flatMap(e=>groupPositions(e).map(i=>listedPosition(e,i)))),run=$('run');
   if(!positions.size)positions.add(0);
   const pref=run.dataset.preferred||run.value;delete run.dataset.preferred;
   run.replaceChildren(new Option('全部 runs','all'),

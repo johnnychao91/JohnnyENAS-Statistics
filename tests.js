@@ -206,7 +206,7 @@ const experimentTests=(()=>{
     try{
       for(let i=0;i<experiments.length;i+=6){
         await Promise.all(experiments.slice(i,i+6).map(async(e,k)=>{
-          const records=await readJSON(experimentFile(e,'plots/'+dataset+'/'+e.id+'.bin'));
+          const records=await seedBlocks.records(dataset,e);
           if(!current())return;
           const title=titles[i+k],duplicate=titles.indexOf(title)!==titles.lastIndexOf(title);
           const name=duplicate?title+' · '+e.mode+' '+e.id.slice(0,5):title;

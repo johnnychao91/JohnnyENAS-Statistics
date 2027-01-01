@@ -412,8 +412,14 @@ async function redraw({keepEditor=false}={}){
       await Promise.all(styles.slice(i,i+6).map(async (item,j)=>{
         const e=item.e;
         const info=searchSpace?await searchCurves.load(ds,e,searchRefs):null;
-        const records=info?info.records:await readJSON(experimentFile(e,'plots/'+ds+'/'+e.id+'.bin'));
-        const runs=runChoices.select(records,runSet(e),run).filter(r=>!cv||r.curve);
+        const records=info?info.records:await seedBlocks.records(ds,e);
+        const pinned=e.extensions?.length&&e.groupSeeds?.[$('group').value];
+        const choice=pinned&&/^\d+$/.test(run)?String(groupPositions(e)[Number(run)]):run;
+        const runs=runChoices.select(records,runSet(e),choice).filter(r=>!cv||r.curve);
+        for(const r of runs){
+          r.physicalPosition=r.position;
+          r.position=listedPosition(e,r.position);
+        }
         // Decorate only the plotted label, never the saved experiment name.
         const name=item.name+(run!=='all'&&runs.length?' · #'+runs[0].position:'');
         data[i+j]={...item,name,runs,info,drawn:0};
@@ -429,7 +435,9 @@ async function redraw({keepEditor=false}={}){
       if(rev!==state.revision)return;
     }
     const scoreMode=runChoices.modes.get(run);
-    const selectedSeeds=scoreMode?new Set(data.flatMap(d=>d.runs.map(r=>r.seed))):null;
+    const mapSeeds=data.some(d=>d.e.extensions?.length&&d.runs.length);
+    const selectedSeeds=scoreMode||mapSeeds?
+      new Set(data.flatMap(d=>d.runs.map(r=>seedBlocks.locate(d.e,r.physicalPosition).archSeed))):null;
     const referenceData=await referenceLines(ds,refs,keys,run,selectedSeeds);
     if(rev!==state.revision)return;
     progress.value++;
