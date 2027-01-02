@@ -5,7 +5,7 @@ const colors=memory.get('colors',{}), names=memory.get('names',{});
 const state={datasets:{},runs:{},dimension:0,revision:0,visible:[],filter:false};
 let plotReady,prevDataset;
 const valKeys=[['flops','test_error'],['n_params','test_error'],['n_params','flops'],['flops','n_params','test_error']];
-const labels={flops:'FLOPs',n_params:'Params (M)',test_error:'Test error (%)'};
+const labels={flops:'FLOPs',n_params:'Params (M)',test_error:'Test error (%)',val_error_12:'Val error @12 (%)'};
 const valButtons=Array.from($('valAxes').children);
 function loadLibrary() {
   if(!plotReady)plotReady=new Promise((ok,fail)=>{
@@ -25,6 +25,7 @@ function titleOf(e){
   const m=e.mss.some(Boolean), ps=e.ps ?? e.bp ?? [0,0], g=$('group').value;
   const es=e.es??[0,0];
   const nickname=e.groupLabels?.[g];
+  if(e.mode==='Baseline')return nickname||e.groupLabels?.Baseline||e.algorithm;
   if(nickname)return nickname+(g.endsWith('_MSS')&&!e.limit?' · 無限制':'');
   if(g.includes('_LW_ES_')||g.endsWith('_LW_ES'))return (es.some(Boolean)?'ES（'+e.es_mode+'）':'ES 關閉')+' '+es.join(' → ');
   if(g.includes('_LW_PS_') || g.endsWith('_BP') || g.endsWith('_PS'))return 'PS區間 '+ps.join(' → ');
@@ -33,6 +34,14 @@ function titleOf(e){
     (es.some(Boolean)?' · ES（'+e.es_mode+'） '+es.join(' → '):'');
 }
 function details(e){
+  if(e.mode==='Baseline'){
+    const counts=groupPositions(e).map(i=>e.evaluations[i]);
+    const lo=Math.min(...counts),hi=Math.max(...counts);
+    const metric=e.algorithm==='ZeroCost_EvoREP'?'F[0] 為輸出端入選門檻的負值':
+      e.objectiveMode==='single'?'F[0] 為各階段最小化分數':'';
+    return ['Baseline',e.objectiveMode==='single'?'單目標':'多目標',metric,
+      counts.length+' runs · 每個 run 評估 '+lo+(lo===hi?'':'–'+hi)+' 次'].filter(Boolean).join(' · ');
+  }
   return [e.algorithm,e.mode,'pop '+e.pop,e.metrics.join(' / '),e.lw.length?'LW '+e.lw.join(' / '):'',e.lw.length?'elite '+e.elite+' · '+e.strategy:'',groupPositions(e).length+' runs × '+e.budget].filter(Boolean).join(' · ');
 }
 function selected(){return [...state.picks].map(k=>state.index.experiments.find(e=>e.id===k)).filter(Boolean)}
@@ -110,7 +119,8 @@ function list(){
     };
     lbl.append(box,names[e.id]||titleOf(e));info.append(desc,wrap);
     row.append(lbl,el('small',details(e)+' · '+e.id.slice(0,5)),info);
-    if((activePage==='convergence'||activePage==='tests')&&!e.curve)row.append(el('small','無可核對的 HV／IGD 歷程'));
+    if((activePage==='convergence'||activePage==='tests')&&!e.curve)
+      row.append(el('small',e.objectiveMode==='single'?'單目標不納入 HV／IGD':'無可核對的 HV／IGD 歷程'));
     return row;
   });
   $('variants').replaceChildren(...(rows.length?rows:[el('p','找不到符合條件的實驗。')]));
@@ -296,7 +306,7 @@ function restorePlot(items,saved){
       name.includes('_JohnnyENAS_C_')?'JohnnyENAS_C（NSGA-III）':
       name.match(/_LW_(PS|ES|MSS)(?:_|$)/)?.[1]||(name.includes('_LW_')&&!name.endsWith('_BP')?'LW':'其他');
     const n=items.filter(e=>e.groups.includes(name)).length;
-    sections.get(section).append(new Option(name+'（'+n+' 個實驗）',name));
+    (name==='Baseline'?picker:sections.get(section)).append(new Option(name+'（'+n+' 個實驗）',name));
   }
   for(const [label,section] of sections)if(section.children.length){
     section.label=label.endsWith('結果')||label==='全開群組'?label+' · 自動更新':label;
@@ -435,14 +445,16 @@ function parallelKeys(series,availableKeys){
   const keys=parallelOrder.filter(k=>availableKeys.includes(k))
     .concat(availableKeys.filter(k=>!parallelOrder.includes(k)));
   const common=keys.filter(k=>series.every(e=>e.axes.includes(k)));
-  const axes=fixedAxes||common.filter(k=>parallelOrder.includes(k)||optionalAxes.has(k));
-  state.firstAxes=parallelOrder.filter(k=>series[0]?.axes.includes(k));
+  const defaults=series.length&&series.every(e=>e.mode==='Baseline')?
+    ['flops','synflow','jacov','val_error_12','F[0]','n_params']:parallelOrder;
+  const axes=fixedAxes||common.filter(k=>defaults.includes(k)||optionalAxes.has(k));
+  state.firstAxes=defaults.filter(k=>series[0]?.axes.includes(k));
   $('pinAxes').checked=!!fixedAxes;
   $('pinAxes').disabled=!fixedAxes&&axes.length<2&&state.firstAxes.length<2;
   $('resetAxes').hidden=!fixedAxes&&!optionalAxes.size;
   $('axisHint').hidden=!fixedAxes;
   // Automatic mode keeps all selected series drawable. Pinned axes can use any available column.
-  const available=fixedAxes?keys.filter(k=>!axes.includes(k)):common.filter(k=>!parallelOrder.includes(k));
+  const available=fixedAxes?keys.filter(k=>!axes.includes(k)):common.filter(k=>!defaults.includes(k));
   $('moreAxes').hidden=!available.length;
   $('extraCount').textContent=fixedAxes?'· 可加入 '+available.length+' 項':
     axes.length<2?'· 繪圖至少需要兩個指標':'· 已選 '+available.filter(k=>optionalAxes.has(k)).length+' / '+available.length;

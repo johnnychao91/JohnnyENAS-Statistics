@@ -86,12 +86,15 @@ const evolutionData=(()=>{
   }
   function unpack(pack,ds,experiment,position){
     const run=pack.runs?.[position],nas101=ds==='NAS101',width=nas101?4:2;
+    const evaluations=experiment.mode==='Baseline'?experiment.evaluations?.[position]:null;
+    const byEvaluation=isInt(evaluations)&&evaluations>0;
     if(pack.version!==1||pack.dataset!==ds||pack.id!==experiment.id||
-      run?.seed!==experiment.seeds[position]||!run.starts?.length||run.starts[0][0]!==1)
+      run?.seed!==experiment.seeds[position]||!Array.isArray(run?.starts)||
+      (byEvaluation?run.starts.length!==0:run.starts[0]?.[0]!==1))
       throw Error('演化紀錄與所選實驗不符。');
     const bytes=Uint8Array.from(atob(run.codes),c=>c.charCodeAt(0)),view=new DataView(bytes.buffer);
     const n=bytes.length/width;
-    if(!isInt(n)||n<experiment.budget||n>=experiment.budget+experiment.pop||
+    if(!isInt(n)||(byEvaluation?n!==evaluations:n<experiment.budget||n>=experiment.budget+experiment.pop)||
       run.starts.some(([i,g],k)=>!isInt(i)||!isInt(g)||i>n||
       (k>0&&i<=run.starts[k-1][0])))throw Error('演化紀錄不完整。');
     const rows=[];
@@ -112,7 +115,7 @@ const evolutionData=(()=>{
         if(value)throw Error('無效的 NAS201 編碼。');
       }
       if(run.starts[group+1]?.[0]===i+1)group++;
-      rows.push({arch,eval_index:i+1,generation:run.starts[group][1]});
+      rows.push({arch,eval_index:i+1,generation:byEvaluation?undefined:run.starts[group][1]});
     }
     return build(ds,rows);
   }

@@ -116,7 +116,7 @@ const experimentTests=(()=>{
   function configure(shown){
     const group=$('group').value,saved=state.datasets[prevDataset];
     const plan=saved.testPlan??={mode:'baseline',scopes:[]};
-    const candidates=state.index.experiments.filter(e=>!group||e.groups.includes(group))
+    const candidates=state.index.experiments.filter(e=>e.objectiveMode!=='single'&&(!group||e.groups.includes(group)))
       .sort((a,b)=>titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true}));
     const byId=new Map(candidates.map(e=>[e.id,e]));
     const title=e=>names[e.id]||titleOf(e);
@@ -195,6 +195,7 @@ const experimentTests=(()=>{
       baseline:ordered.indexOf(base),experiments:[...ordered,...shown.filter(e=>!included.has(e.id))]};
   }
   async function render(selected,revision){
+    selected=selected.filter(e=>e.objectiveMode!=='single');
     clear('請從左側選擇至少兩個實驗。');
     const {group,mode,method,missing:unavailable,included,baseline,experiments}=configure(selected);
     if(unavailable){

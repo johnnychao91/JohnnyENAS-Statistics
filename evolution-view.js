@@ -70,9 +70,12 @@ const evolutionView=(()=>{
     for(const id of ['evNumber','evStart','evEnd','evCursor','evLeft','evRight'])$(id).max=String(n);
     $('evDetach').hidden=!data.local;
     $('evImport').disabled=$('evContent').hidden=false;
-    $('evStatus').textContent=prevDataset+' · '+format(n)+' 筆評估 · '+format(data.generations.length)+' 個世代 · '+
+    const hasGenerations=data.generations.length>0;
+    $('evStatus').textContent=prevDataset+' · '+format(n)+' 筆評估 · '+
+      (hasGenerations?format(data.generations.length)+' 個世代':'依評估順序顯示，未記錄世代')+' · '+
       (data.local?'已核對本機 JSONL，詳細分數只在此分頁使用。':'展示架構與世代。載入此 run 的本機 JSONL 可查看分數和排名，檔案不會上傳。');
     const track=$('evTicks'),select=$('evGeneration');
+    select.parentElement.hidden=track.hidden=!hasGenerations;
     select.replaceChildren(new Option('選擇世代',''));
     select.onchange=()=>{if(select.value)jump(Number(select.value))};
     track.replaceChildren();
@@ -246,9 +249,9 @@ const evolutionView=(()=>{
     const span=$('evSpan'),width=100/Math.max(1,n-1);
     span.style.left=multi?(start-1)*width+'%':'0%';
     span.style.right=(n-(multi?end:number))*width+'%';
-    $('evProgress').textContent=multi?'第 '+format(start)+'–'+format(end)+' 筆 · 共 '+format(end-start+1)+' 筆 · G'+
-      data.rows[start-1].generation+'–G'+data.rows[end-1].generation:
-      '第 '+format(number)+' / '+format(n)+' 筆 · 評估 #'+r.eval_index+' · 世代 '+r.generation;
+    $('evProgress').textContent=multi?'第 '+format(start)+'–'+format(end)+' 筆 · 共 '+format(end-start+1)+' 筆'+
+      (data.generations.length?' · G'+data.rows[start-1].generation+'–G'+data.rows[end-1].generation:''):
+      '第 '+format(number)+' / '+format(n)+' 筆 · 評估 #'+r.eval_index+(data.generations.length?' · 世代 '+r.generation:'');
     if(multi)range();else single(r);
   }
   function move(field,value,immediate=false){
