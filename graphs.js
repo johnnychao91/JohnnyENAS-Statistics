@@ -413,7 +413,7 @@ async function redraw({keepEditor=false}={}){
         const e=item.e;
         const info=searchSpace?await searchCurves.load(ds,e,searchRefs):null;
         const records=info?info.records:await seedBlocks.records(ds,e);
-        const pinned=e.extensions?.length&&e.groupSeeds?.[$('group').value];
+        const pinned=e.extensions?.length&&e.groupSeeds?.[selectionGroup(e)];
         const choice=pinned&&/^\d+$/.test(run)?String(groupPositions(e)[Number(run)]):run;
         const runs=runChoices.select(records,runSet(e),choice).filter(r=>!cv||r.curve);
         for(const r of runs){

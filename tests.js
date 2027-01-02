@@ -114,9 +114,9 @@ const experimentTests=(()=>{
     return list.indexOf(base)>0?[base,...list.filter(item=>item!==base)]:list;
   }
   function configure(shown){
-    const group=$('group').value,saved=state.datasets[prevDataset];
+    const cross=!!state.origins,group=cross?'跨群組比較':$('group').value,saved=state.datasets[prevDataset];
     const plan=saved.testPlan??={mode:'baseline',scopes:[]};
-    const candidates=state.index.experiments.filter(e=>e.objectiveMode!=='single'&&(!group||e.groups.includes(group)))
+    const candidates=cross?shown:state.index.experiments.filter(e=>e.objectiveMode!=='single'&&(!group||e.groups.includes(group)))
       .sort((a,b)=>titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true}));
     const byId=new Map(candidates.map(e=>[e.id,e]));
     const title=e=>names[e.id]||titleOf(e);
@@ -127,10 +127,17 @@ const experimentTests=(()=>{
       scope={group,ids:(group?candidates:shown).map(e=>e.id),baseline:''};
       plan.scopes.push(scope);
     }
+    // Browsing a group never adds its unselected members to a cross-group test.
+    $('testScope').hidden=cross;
+    if(cross){
+      scope.ids=shown.map(e=>e.id);
+      if(!byId.has(scope.baseline))scope.baseline='';
+    }
     const family=scope.ids.map(id=>byId.get(id)).filter(Boolean);
     const included=new Set(family.map(e=>e.id));
     const missing=scope.ids.length-family.length;
     const isControl=e=>{
+      if(cross)return e.mode!=='Baseline'&&!(e.ps??e.bp)?.some(Boolean)&&!e.es?.some(Boolean)&&!e.mss.some(Boolean);
       const label=e.groupLabels?.[group];
       if(group.endsWith('_obj_revJacov'))return label==='FLOPs + SynFlow + Jacov';
       if(group.includes('_obj_'))return e.metrics.length===4;
@@ -185,7 +192,8 @@ const experimentTests=(()=>{
     }));
     if(restore)Array.from(choices.querySelectorAll('input')).find(b=>b.value===restore)?.focus({preventScroll:true});
     $('testHint').textContent=(state.updatedGroups?.has(group)?'已依最新群組更新檢定範圍。':'')+
-      '左側只切換矩陣顯示。'+(useBase?'僅判定與 Baseline 的比較。':'判定範圍內的所有配對。')+
+      (cross?'跨群組檢定只納入已勾選的多目標實驗，共用實驗只計一次。':'左側只切換矩陣顯示。')+
+      (useBase?'僅判定與 Baseline 的比較。':'判定範圍內的所有配對。')+
       (studentTest.unadjusted(plan.mode)?'以原始 p ≤ 0.05 判定，未做多重比較校正。':
         plan.mode==='legacy'?'舊版以原始 p 值判定，HV、IGD 各自按有效實驗數設定門檻。':'HV、IGD 各自校正。')+
       (!$('showTestBase').hidden?'目前已隱藏 Baseline。':'');
@@ -203,7 +211,8 @@ const experimentTests=(()=>{
       return;
     }
     if(included.size<2){
-      $('testSummary').textContent='請展開「統計檢定範圍」納入至少兩個實驗，或按「改用左側勾選」。';
+      $('testSummary').textContent=state.origins?'請從左側跨群組勾選至少兩個多目標實驗。':
+        '請展開「統計檢定範圍」納入至少兩個實驗，或按「改用左側勾選」。';
       return;
     }
     if(selected.length<2)return;

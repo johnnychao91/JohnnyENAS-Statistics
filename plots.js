@@ -21,11 +21,20 @@ function options(id,vals,preferred,placeholder){
   if(vals.includes(preferred))s.value=preferred;
 }
 function sorted(a){return Array.from(new Set(a)).sort((x,y)=>x.localeCompare(y,undefined,{numeric:true}))}
+// In cross-group mode, browsing changes the list, never the selected data.
+// An empty origin means the experiment was picked from 所有實驗.
+function selectionGroup(e){
+  return state.origins?.get(e.id)??$('group').value;
+}
 function titleOf(e){
-  const m=e.mss.some(Boolean), ps=e.ps ?? e.bp ?? [0,0], g=$('group').value;
+  const m=e.mss.some(Boolean), ps=e.ps ?? e.bp ?? [0,0], g=selectionGroup(e);
   const es=e.es??[0,0];
   const nickname=e.groupLabels?.[g];
   if(e.mode==='Baseline')return nickname||e.groupLabels?.Baseline||e.algorithm;
+  if(state.origins&&/_LW_(PS|ES)(_|$)/.test(g)){
+    if(!ps.some(Boolean)&&!es.some(Boolean))return '對照（0 → 0）';
+    if(!nickname&&ps.some(Boolean))return (e.ps_mode||'BP')+'（'+ps.join(' → ')+'）';
+  }
   if(nickname)return nickname+(g.endsWith('_MSS')&&!e.limit?' · 無限制':'');
   if(g.includes('_LW_ES_')||g.endsWith('_LW_ES'))return (es.some(Boolean)?'ES（'+e.es_mode+'）':'ES 關閉')+' '+es.join(' → ');
   if(g.includes('_LW_PS_') || g.endsWith('_BP') || g.endsWith('_PS'))return 'PS區間 '+ps.join(' → ');
@@ -47,28 +56,56 @@ function details(e){
 function selected(){return [...state.picks].map(k=>state.index.experiments.find(e=>e.id===k)).filter(Boolean)}
 // Restrict by seed but keep original positions for the run dropdown and data files.
 function groupPositions(e){
-  const seeds=e.groupSeeds?.[$('group').value];
+  const seeds=e.groupSeeds?.[selectionGroup(e)];
   return e.seeds.flatMap((seed,i)=>!seeds||seeds.includes(seed)?[i]:[]);
 }
 // A 31-run control can contribute six original and six supplemental runs.
 // Keep stored positions stable, but align the visible list with the other methods.
 function listedPosition(e,i){
-  return e.extensions?.length&&e.groupSeeds?.[$('group').value]?groupPositions(e).indexOf(i):i;
+  return e.extensions?.length&&e.groupSeeds?.[selectionGroup(e)]?groupPositions(e).indexOf(i):i;
 }
 function runSet(e){return state.runs[e.id]??=new Set(groupPositions(e))}
 function pick(e,on){
-  if(on){state.picks.add(e.id);if(!runSet(e).size)delete state.runs[e.id]}
-  else state.picks.delete(e.id);
+  if(on){
+    if(state.origins&&!state.picks.has(e.id))state.origins.set(e.id,$('group').value);
+    state.picks.add(e.id);
+    if(!runSet(e).size)delete state.runs[e.id];
+  }else{
+    state.picks.delete(e.id);
+    if(state.origins){
+      state.origins.delete(e.id);
+      delete state.runs[e.id];
+    }
+  }
+}
+function crossSummary(){
+  $('crossHint').hidden=$('crossCount').hidden=!state.origins;
+  if(!state.origins)return;
+  const count=selected().filter(e=>!state.group||e.groups.includes(state.group)).length;
+  $('crossCount').textContent=(state.group?'本組 '+count+' · ':'')+'共選 '+state.picks.size+' 個';
+  $('crossHint').textContent=state.filter?'顯示所有群組的已選實驗。再按「只看已選」回到原清單。':
+    '切換群組保留勾選。共用實驗只計一次，按「只看已選」查看全部。';
+}
+function toggleCrossGroup(){
+  if($('crossGroup').checked){
+    state.origins=new Map([...state.picks].map(id=>[id,state.group]));
+    list();redraw();
+  }else{
+    for(const e of selected())if(e.groupSeeds?.[selectionGroup(e)])delete state.runs[e.id];
+    state.origins=null;
+    groupChanged();
+  }
 }
 function groupChanged(){
   state.filter=false;
   $('algorithm').value=$('mode').value=$('keyword').value='';
   const g=$('group').value;
   for(const e of state.index.experiments){
+    if(state.origins&&state.picks.has(e.id))continue;
     if(e.groupSeeds?.[g]||e.groupSeeds?.[state.group])delete state.runs[e.id];
   }
   state.group=g;
-  if(g){
+  if(g&&!state.origins){
     state.picks.clear();
     const group=state.index.experiments.filter(e=>e.groups.includes(g)).sort((a,b)=>titleOf(a).localeCompare(titleOf(b)));
     for(const e of group)pick(e,true);
@@ -77,20 +114,24 @@ function groupChanged(){
 }
 function list(){
   const q=$('keyword').value.trim().toLowerCase();
-  state.visible=state.index.experiments.filter(e=>
+  crossSummary();
+  const allSelected=state.origins&&state.filter;
+  for(const id of ['algorithm','mode','keyword'])$(id).disabled=!!allSelected;
+  state.visible=allSelected?selected():state.index.experiments.filter(e=>
     (!state.filter||state.picks.has(e.id)) &&
     (!$('group').value||e.groups.includes($('group').value))&&
     (!$('algorithm').value||e.algorithm===$('algorithm').value)&&
     (!$('mode').value||e.mode===$('mode').value)&&
     (titleOf(e)+' '+details(e)+' '+e.id).toLowerCase().includes(q));
-  state.visible.sort((a,b)=>titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true}));
+  if(!allSelected)state.visible.sort((a,b)=>titleOf(a).localeCompare(titleOf(b),undefined,{numeric:true}));
   $('selectedOnly').setAttribute('aria-pressed',String(state.filter));
   const rows=state.visible.map(e=>{
     const row=el('div'),lbl=el('label'),box=el('input'),info=el('details'),desc=el('summary'),wrap=el('div');
     row.className='variant';box.type='checkbox';box.className='pick';box.checked=state.picks.has(e.id);
-    const positions=groupPositions(e);
+    const positions=groupPositions(e),shared=state.origins&&e.groups.length>1?el('span'):null;
     const count=()=>{
       box.indeterminate=box.checked && runSet(e).size<positions.length;
+      if(shared)shared.textContent=box.checked?'使用中':'未使用';
       desc.textContent=(box.checked?runSet(e).size:0)+' / '+positions.length+' runs · 選擇 seed';
     };
     count();wrap.className='seeds';
@@ -104,6 +145,9 @@ function list(){
           const hide=activePage==='tests'&&!c.checked&&runSet(e).size===1;
           if(c.checked)runSet(e).add(i);else if(!hide)runSet(e).delete(i);
           box.checked=!hide&&runSet(e).size>0;pick(e,box.checked);count();
+          if(state.origins){
+            if(!box.checked)list();else crossSummary();
+          }
           if(!runChoices.modes.has($('run').value))$('run').value='all';
           redraw();
         };
@@ -114,11 +158,23 @@ function list(){
     box.onchange=()=>{
       if(activePage!=='tests')delete state.runs[e.id];
       pick(e,box.checked);count();
-      if(state.filter)list();else if(info.open)seeds();
+      if(state.filter||state.origins&&!box.checked)list();
+      else {crossSummary();if(info.open)seeds()}
       redraw();
     };
     lbl.append(box,names[e.id]||titleOf(e));info.append(desc,wrap);
-    row.append(lbl,el('small',details(e)+' · '+e.id.slice(0,5)),info);
+    row.append(lbl);
+    if(state.origins){
+      const tags=[];
+      if(allSelected||box.checked&&selectionGroup(e)!==state.group)tags.push('來自 '+(selectionGroup(e)||'所有實驗'));
+      if(shared)tags.push(e.groups.length+' 個群組共用');
+      if(tags.length){
+        const note=el('small',tags.join(' · '));
+        if(shared){shared.className='sharedState';note.prepend(shared,' · ')}
+        note.title=e.groups.join('、');row.append(note);
+      }
+    }
+    row.append(el('small',details(e)+' · '+e.id.slice(0,5)),info);
     if((activePage==='convergence'||activePage==='tests')&&!e.curve)
       row.append(el('small',e.objectiveMode==='single'?'單目標不納入 HV／IGD':'無可核對的 HV／IGD 歷程'));
     return row;
@@ -230,6 +286,8 @@ function currentPlot(){
   saved.keyword=$('keyword').value;
   saved.filter=state.filter;
   saved.picks=[...state.picks];
+  if(state.origins)saved.crossGroups=Object.fromEntries(state.origins);
+  else delete saved.crossGroups;
   saved.seeds={};
   // Keep only partial selections. A full selection includes new runs after a data refresh.
   for(const e of state.index.experiments){
@@ -280,7 +338,7 @@ function reconcileResultGroups(items,saved){
       scope.baseline=scope.ids.includes(base)?base:'';
       updated.add(group);
     }
-    if(group!==saved.group||!Array.isArray(saved.picks))continue;
+    if(saved.crossGroups||group!==saved.group||!Array.isArray(saved.picks))continue;
     if(stale(saved.picks)){
       saved.picks=migrate(saved.picks);
       updated.add(group);
@@ -321,17 +379,23 @@ function restorePlot(items,saved){
   state.filter=saved.filter===true;
   const initial=items.filter(e=>e.groups.includes($('group').value));
   const defaults=initial.length?initial:items.slice(0,4);
-  const ids=new Set((state.group?initial:items).map(e=>e.id));
+  state.origins=saved.crossGroups?new Map():null;
+  $('crossGroup').checked=!!state.origins;
+  const ids=new Set((state.group&&!state.origins?initial:items).map(e=>e.id));
   state.updatedGroups=reconcileResultGroups(items,saved);
   state.picks=new Set(Array.isArray(saved.picks)?saved.picks.filter(id=>ids.has(id)):
     defaults.sort((a,b)=>titleOf(a).localeCompare(titleOf(b))).map(e=>e.id));
   state.runs={};
   for(const e of items){
+    if(state.origins&&state.picks.has(e.id)){
+      const origin=saved.crossGroups[e.id];
+      state.origins.set(e.id,e.groups.includes(origin)?origin:'');
+    }
     const seeds=saved.seeds?.[e.id];
     if(!Array.isArray(seeds))continue;
     const runs=new Set(groupPositions(e).filter(i=>seeds.includes(e.seeds[i])));
     if(runs.size)state.runs[e.id]=runs;
-    else state.picks.delete(e.id);
+    else pick(e,false);
   }
   optionalAxes.clear();axisModes.clear();
   if(!fixedAxes&&Array.isArray(saved.extra))for(const key of saved.extra)optionalAxes.add(key);
@@ -552,8 +616,13 @@ function resize(){
 }
 $('dataset').onchange=()=>startPlot(activePage).catch(e=>message(e.message));
 $('group').onchange=groupChanged;
+$('crossGroup').onchange=toggleCrossGroup;
 $('keyword').oninput=$('algorithm').onchange=$('mode').onchange=list;
-$('clear').onclick=()=>{state.picks.clear();state.filter=false;list();redraw()};
+$('clear').onclick=()=>{
+  if(state.origins)for(const e of selected())pick(e,false);
+  else state.picks.clear();
+  state.filter=false;list();redraw();
+};
 $('selectedOnly').onclick=()=>{state.filter=!state.filter;list()};
 $('selectAll').onclick=()=>{for(const e of state.visible)pick(e,true);list();redraw()};
 function drawer(closed){
@@ -591,7 +660,7 @@ new ResizeObserver(()=>{
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('view').requestFullscreen();
 $('download').onclick=async()=>{
   const space=activePage==='convergence'&&$('curveSpace').value==='search'?'search':'';
-  const file=[$('group').value||'JohnnyENAS',prevDataset,activePage,space,activePage==='validation'?state.dimension:'', 'run'+$('run').value].filter(x=>x!=='').join('_');
+  const file=[state.origins?'跨群組比較':$('group').value||'JohnnyENAS',prevDataset,activePage,space,activePage==='validation'?state.dimension:'', 'run'+$('run').value].filter(x=>x!=='').join('_');
   const format=$('format').value.toLowerCase();
   try {
     if(!$('mplPane').hidden)await figures.download(file,format);

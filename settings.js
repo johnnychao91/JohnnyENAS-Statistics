@@ -49,6 +49,7 @@ const settingsTransfer=(()=>{
   const series=k=>id(k)||/^(ref|ideal)\/[\w.,\[\]\/-]+$/.test(k);
   function plot(p){
     return object(p)&&list(p.picks,id)&&record(p.seeds,id,v=>list(v,Number.isSafeInteger))&&
+      (!('crossGroups' in p)||record(p.crossGroups,id,text))&&
       (!('testPlan' in p)||(object(p.testPlan)&&validOption('testMode',p.testPlan.mode)&&
         list(p.testPlan.scopes,s=>object(s)&&text(s.group)&&list(s.ids,id)&&
           new Set(s.ids).size===s.ids.length&&(s.baseline===''||s.ids.includes(s.baseline)))))&&

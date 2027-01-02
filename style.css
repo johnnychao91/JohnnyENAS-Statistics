@@ -69,7 +69,10 @@ pre{overflow:auto;font-size:12px}
 .filters{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:7px}
 .slim{gap:5px}.slim button,#collapse{padding:4px 7px;font-size:12px}
 .variant{border-top:1px solid #dde8e4;padding:10px 6px}
-.variant:has(.pick:checked){background:#edf8f4}
+.variant:has(.pick:checked,.pick:indeterminate){background:#edf8f4}
+.variant:has(.pick:checked,.pick:indeterminate) .sharedState{color:#086859;font-weight:600}
+#crossCount{color:#086859;font-variant-numeric:tabular-nums}
+#crossHint{display:block;margin-top:4px;line-height:1.55}
 .variant label{display:flex;align-items:center;gap:9px;font-size:14px;color:#114f45;cursor:pointer;overflow-wrap:anywhere}
 .variant small,.variant summary{display:block;font-size:12px;color:#527167;margin-left:23px;overflow-wrap:anywhere}
 .variant summary{display:list-item}.seeds{display:flex;flex-wrap:wrap;gap:9px;padding:5px}.seeds label{font-size:12px}
